@@ -1,0 +1,10 @@
+{
+  "description": "Manage invoices, overdue payments, retainage, and follow-ups in one receivables platform built for commercial construction contractors.",
+  "robots": {
+    "index": false
+  },
+  "accessibility": {
+    "addBypassLinks": false,
+    "ignoreReducedMotion": false
+  }
+}
