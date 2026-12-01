@@ -1,6 +1,6 @@
 import type { Customer, Invoice, Project } from '../data'
 import { fmtDate, usd } from './format'
-import { dpd, outstandingOf, paidOf } from './derive'
+import { dpd, heldRet, outstandingOf, paidOf } from './derive'
 
 export type DraftType = 'friendly' | 'status' | 'overdue' | 'promise' | 'dispute'
 export const DRAFT_TYPES: { value: DraftType; label: string; hint: string }[] = [
@@ -23,7 +23,9 @@ export function generateDraft(type: DraftType, i: Invoice, c: Customer, p: Proje
   const due = fmtDate(i.due)
   const days = dpd(i)
   const ref = `${i.id} (${p.name}, ${p.number})`
-  const paidLine = paidOf(i) > 0 ? ` After the ${usd(paidOf(i), { cents: true })} received to date, the remaining balance is ${out}.` : ''
+  const total = usd(i.amount, { cents: true })
+  const held = heldRet(i) > 0 ? ` and ${usd(heldRet(i), { cents: true })} of retainage held separately` : ''
+  const paidLine = paidOf(i) > 0 || heldRet(i) > 0 ? ` The invoice total is ${total}; ${usd(paidOf(i), { cents: true })} has been received${held}, leaving ${out} currently due.` : ` The invoice total is ${total}.`
   const v = variant % 3
   const open = [`I hope you're having a good week.`, `I hope all is well on the ${p.name} project.`, `I hope this note finds you well.`][v]
   const close = [`Thank you for your help, and please let me know if there is anything you need from our side.`, `Many thanks. I'm happy to resend any paperwork that would help.`, `I appreciate your time and the continued partnership.`][v]

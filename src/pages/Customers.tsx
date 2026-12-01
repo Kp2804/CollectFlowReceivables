@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { ArrowLeft, Mail, Phone, MapPin } from 'lucide-react'
 import { useApp } from '../store'
 import type { Customer } from '../data'
-import { summarize } from '../lib/stats'
+import { behaviour, summarize, type Reliability as Rel } from '../lib/stats'
 import { dpd, outstandingOf } from '../lib/derive'
 import { Badge, Button, Card, CardHeader, Empty, KV, SearchInput, Segmented, TableWrap, Td, Th, Timeline } from '../components/ui'
 import type { Tone } from '../lib/derive'
@@ -11,10 +11,10 @@ import { NotesPanel } from '../components/NotesPanel'
 import { PageHeader } from '../components/PageHeader'
 import { cx, fmtDate, usd } from '../lib/format'
 
-const relTone: Record<Customer['reliability'], Tone> = { Excellent: 'green', Good: 'blue', Watch: 'amber', 'At risk': 'red' }
-export const Reliability = ({ r }: { r: Customer['reliability'] }) => {
-  const lvl = { Excellent: 4, Good: 3, Watch: 2, 'At risk': 1 }[r]
-  const col = { Excellent: 'bg-emerald-500', Good: 'bg-sky-500', Watch: 'bg-amber-500', 'At risk': 'bg-red-500' }[r]
+const relTone: Record<Rel, Tone> = { Excellent: 'green', Good: 'blue', Watch: 'amber', 'At risk': 'red', 'No history': 'slate' }
+export const Reliability = ({ r }: { r: Rel }) => {
+  const lvl = { Excellent: 4, Good: 3, Watch: 2, 'At risk': 1, 'No history': 0 }[r]
+  const col = { Excellent: 'bg-emerald-500', Good: 'bg-sky-500', Watch: 'bg-amber-500', 'At risk': 'bg-red-500', 'No history': 'bg-slate-300' }[r]
   return <span className="inline-flex items-center gap-2"><span className="flex gap-0.5">{[1, 2, 3, 4].map((n) => <i key={n} className={cx('h-3.5 w-1 rounded-sm', n <= lvl ? col : 'bg-slate-200')} />)}</span><span className="text-[12.5px] font-medium">{r}</span></span>
 }
 
@@ -26,8 +26,8 @@ export default function Customers() {
 function CustomerList() {
   const { customers, invoices, nav } = useApp()
   const [q, setQ] = useState('')
-  const [f, setF] = useState<'all' | Customer['reliability']>('all')
-  const rows = customers.map((c) => ({ c, s: summarize(invoices.filter((i) => i.customerId === c.id)) })).filter((r) => (f === 'all' || r.c.reliability === f) && (r.c.name + r.c.contact + r.c.email).toLowerCase().includes(q.toLowerCase()))
+  const [f, setF] = useState<'all' | Rel>('all')
+  const rows = customers.map((c) => ({ c, s: summarize(invoices.filter((i) => i.customerId === c.id)), b: behaviour(c, invoices) })).filter((r) => (f === 'all' || r.b.reliability === f) && (r.c.name + r.c.contact + r.c.email).toLowerCase().includes(q.toLowerCase()))
   return (
     <div>
       <PageHeader title="Customers" sub="Payment behaviour and balances for every general contractor you bill." />
@@ -37,15 +37,15 @@ function CustomerList() {
       </div>
       {rows.length === 0 ? <Card pad={false}><Empty title="No customers match" /></Card> : (
         <TableWrap>
-          <thead><tr><Th>Business</Th><Th>Contact</Th><Th>Email</Th><Th>Phone</Th><Th right>Outstanding</Th><Th right>Overdue</Th><Th right>Avg. delay</Th><Th right>Open inv.</Th><Th>Reliability</Th></tr></thead>
+          <thead><tr><Th>Business</Th><Th>Contact</Th><Th>Email</Th><Th>Phone</Th><Th right>Outstanding</Th><Th right>Past due</Th><Th right>Avg. delay</Th><Th right>Open inv.</Th><Th>Reliability</Th></tr></thead>
           <tbody>
-            {rows.map(({ c, s }) => (
+            {rows.map(({ c, s, b }) => (
               <tr key={c.id} onClick={() => nav('customers', c.id)} className="cursor-pointer hover:bg-slate-50/80">
                 <Td><div className="font-semibold">{c.name}</div><div className="text-[12px] text-mute">{c.city}</div></Td>
                 <Td>{c.contact}</Td><Td className="text-ink2">{c.email}</Td><Td className="text-ink2">{c.phone}</Td>
                 <Td right className="font-semibold">{usd(s.outstanding)}</Td>
                 <Td right className={s.overdueAmt ? 'font-medium text-red-600' : 'text-mute'}>{usd(s.overdueAmt)}</Td>
-                <Td right>{c.avgDelay} days</Td><Td right>{s.openCount}</Td><Td><Reliability r={c.reliability} /></Td>
+                <Td right>{b.avgDelay === null ? '—' : `${b.avgDelay} days`}</Td><Td right>{s.openCount}</Td><Td><Reliability r={b.reliability} /></Td>
               </tr>
             ))}
           </tbody>
@@ -62,6 +62,7 @@ function CustomerDetail({ id }: { id: string }) {
   const open = mine.filter((i) => outstandingOf(i) > 0).sort((a, b) => a.due.localeCompare(b.due))
   const paid = mine.filter((i) => outstandingOf(i) === 0)
   const s = summarize(mine)
+  const b = behaviour(c, invoices)
   const projs = projects.filter((p) => p.customerId === id)
   const contacts = mine.flatMap((i) => i.contacts.map((x) => ({ ...x, inv: i.id }))).sort((a, b) => b.date.localeCompare(a.date))
   const promises = mine.filter((i) => i.promise)
@@ -69,10 +70,10 @@ function CustomerDetail({ id }: { id: string }) {
   return (
     <div>
       <button onClick={() => nav('customers')} className="mb-3 inline-flex items-center gap-1.5 text-[13px] font-medium text-mute hover:text-ink"><ArrowLeft size={15} />All customers</button>
-      <PageHeader title={<span className="flex flex-wrap items-center gap-3">{c.name}<Badge tone={relTone[c.reliability]}>{c.reliability}</Badge></span>} sub={<span className="flex flex-wrap items-center gap-x-4 gap-y-1"><span>{c.contact}</span><a href={`mailto:${c.email}`} className="inline-flex items-center gap-1 hover:underline"><Mail size={13} />{c.email}</a><span className="inline-flex items-center gap-1"><Phone size={13} />{c.phone}</span><span className="inline-flex items-center gap-1"><MapPin size={13} />{c.city}</span></span>}
+      <PageHeader title={<span className="flex flex-wrap items-center gap-3">{c.name}<Badge tone={relTone[b.reliability]}>{b.reliability}</Badge></span>} sub={<span className="flex flex-wrap items-center gap-x-4 gap-y-1"><span>{c.contact}</span><a href={`mailto:${c.email}`} className="inline-flex items-center gap-1 hover:underline"><Mail size={13} />{c.email}</a><span className="inline-flex items-center gap-1"><Phone size={13} />{c.phone}</span><span className="inline-flex items-center gap-1"><MapPin size={13} />{c.city}</span></span>}
         actions={<Button variant="primary" onClick={() => (worst ? setDraft({ invoiceId: worst.id }) : toast('No overdue invoices for this customer', 'info'))}>Draft follow-up</Button>} />
       <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-5">
-        {[['Total outstanding', usd(s.outstanding), ''], ['Overdue balance', usd(s.overdueAmt), 'text-red-600'], ['Avg. days to pay', `${c.avgDaysToPay} days`, ''], ['Invoices paid late', `${c.pctLate}%`, c.pctLate > 50 ? 'text-red-600' : ''], ['Avg. payment delay', `${c.avgDelay} days`, '']].map(([l, v, cl]) => (
+        {[['Total outstanding', usd(s.outstanding), ''], ['Past-due balance', usd(s.overdueAmt), 'text-red-600'], ['Avg. days to pay', b.avgDaysToPay === null ? 'No data' : `${b.avgDaysToPay} days`, ''], ['Invoices paid late', b.pctLate === null ? 'No data' : `${b.pctLate}%`, (b.pctLate ?? 0) > 50 ? 'text-red-600' : ''], ['Avg. payment delay', b.avgDelay === null ? 'No data' : `${b.avgDelay} days`, '']].map(([l, v, cl]) => (
           <Card key={l} className="!p-4"><div className="text-[12.5px] text-mute">{l}</div><div className={cx('mt-1 text-[21px] font-semibold tracking-tight tnum', cl)}>{v}</div></Card>
         ))}
       </div>
@@ -80,8 +81,8 @@ function CustomerDetail({ id }: { id: string }) {
         <Card>
           <CardHeader title="Financial overview" />
           <dl className="space-y-3">
-            <KV k="Customer since" v={fmtDate(c.since)} /><KV k="Total billed (all time)" v={usd(s.invoiced)} /><KV k="Total collected" v={usd(s.collected)} /><KV k="Retainage held by customer" v={usd(s.retainage)} />
-            <div><dt className="mb-1 text-[12px] text-mute">Reliability</dt><dd><Reliability r={c.reliability} /></dd></div>
+            <KV k="Customer since" v={fmtDate(c.since)} /><KV k="Total invoiced" v={usd(s.invoiced)} /><KV k="Total collected" v={usd(s.collected)} /><KV k="Past-due balance" v={usd(s.overdueAmt)} /><KV k="Open / partially paid / disputed" v={`${s.openCount} / ${s.partialCount} / ${s.disputedCount}`} /><KV k="Retainage held by customer" v={usd(s.retainage)} />
+            <div><dt className="mb-1 text-[12px] text-mute">Reliability</dt><dd><Reliability r={b.reliability} /></dd><dd className="mt-1 text-[11.5px] text-mute">Based on {b.paidCount} paid invoice{b.paidCount === 1 ? '' : 's'}</dd></div>
           </dl>
         </Card>
         <Card className="lg:col-span-2" pad={false}>

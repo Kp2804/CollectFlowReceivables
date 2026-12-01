@@ -5,8 +5,18 @@ import { DRAFT_TYPES, generateDraft, suggestType, type DraftType } from '../lib/
 import { Button, inputCls } from './ui'
 import { cx } from '../lib/format'
 import { TODAY } from '../lib/format'
+import { isDisputed, outstandingOf } from '../lib/derive'
 
 export function DraftAssistant({ invoiceId, onSent }: { invoiceId: string; onSent?: () => void }) {
+  const { invoices, customers, projects, toast, logFollowUp } = useApp()
+  const inv = invoices.find((i) => i.id === invoiceId)
+  const cust = customers.find((c) => c.id === inv?.customerId)
+  const proj = projects.find((p) => p.id === inv?.projectId)
+  if (!inv || !cust || !proj) return <div className="rounded-xl border border-line p-4 text-[13px] text-mute">Draft unavailable: the invoice, customer or project record is missing.</div>
+  return <Assistant invoiceId={invoiceId} onSent={onSent} />
+}
+
+function Assistant({ invoiceId, onSent }: { invoiceId: string; onSent?: () => void }) {
   const { invoices, customers, projects, toast, logFollowUp } = useApp()
   const inv = invoices.find((i) => i.id === invoiceId)!
   const cust = customers.find((c) => c.id === inv.customerId)!
@@ -35,6 +45,7 @@ export function DraftAssistant({ invoiceId, onSent }: { invoiceId: string; onSen
         ))}
       </div>
       <div className="space-y-2 border-t border-line p-4">
+        {isDisputed(inv) && type !== 'dispute' && <p className="rounded-lg bg-amber-50 px-3 py-2 text-[12.5px] text-amber-900">This invoice has an open dispute. A standard payment reminder may be inappropriate; consider “Dispute clarification”.</p>}
         <div className="flex items-center gap-2 text-[12.5px] text-mute"><span className="w-12">To</span><span className="rounded-md bg-slate-100 px-2 py-0.5 text-ink">{cust.contact} &lt;{cust.email}&gt;</span></div>
         <div className="flex items-center gap-2 text-[12.5px] text-mute"><span className="w-12">Subject</span>{editing ? <input className={inputCls} value={subject} onChange={(e) => setSubject(e.target.value)} /> : <span className="font-medium text-ink">{subject}</span>}</div>
         {editing ? (
@@ -47,7 +58,7 @@ export function DraftAssistant({ invoiceId, onSent }: { invoiceId: string; onSen
           <Button size="sm" icon={editing ? <Check size={14} /> : <Pencil size={14} />} onClick={() => setEditing((e) => !e)}>{editing ? 'Done editing' : 'Edit draft'}</Button>
           <Button size="sm" icon={<Copy size={14} />} onClick={() => { navigator.clipboard?.writeText(`Subject: ${subject}\n\n${body}`).catch(() => {}); toast('Draft copied to clipboard') }}>Copy draft</Button>
           <div className="flex-1" />
-          <Button size="sm" variant="primary" disabled={sent} icon={<Send size={14} />} onClick={() => {
+          <Button size="sm" variant="primary" disabled={sent || outstandingOf(inv) <= 0} icon={<Send size={14} />} onClick={() => {
             setSent(true)
             logFollowUp(invoiceId, 'Email', `${DRAFT_TYPES.find((t) => t.value === type)!.label} drafted and marked as sent (prototype: no email delivered).`, 'Email sent')
             onSent?.()

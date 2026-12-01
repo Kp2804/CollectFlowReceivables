@@ -1,16 +1,17 @@
 import { useState, type ReactNode } from 'react'
-import { Building2, Users, Bell, FileText, Globe, Plug, CreditCard, Upload, Plus } from 'lucide-react'
+import { Database, Building2, Users, Bell, FileText, Globe, Plug, CreditCard, Upload, Plus } from 'lucide-react'
 import { useApp } from '../store'
 import { DRAFT_TYPES } from '../lib/drafts'
 import { Avatar, Badge, Button, Card, CardHeader, Field, Modal, Progress, Select, TableWrap, Td, Th, inputCls } from '../components/ui'
 import { PageHeader } from '../components/PageHeader'
-import { cx, usd } from '../lib/format'
+import { TODAY, cx, fmtDate, usd } from '../lib/format'
+import { addMonths } from '../lib/dates'
 
 const SECTIONS = [
   { k: 'company', label: 'Company details', icon: <Building2 size={16} /> }, { k: 'team', label: 'Team members', icon: <Users size={16} /> },
   { k: 'notifications', label: 'Notifications', icon: <Bell size={16} /> }, { k: 'templates', label: 'Follow-up templates', icon: <FileText size={16} /> },
   { k: 'regional', label: 'Currency & region', icon: <Globe size={16} /> }, { k: 'integrations', label: 'Integrations', icon: <Plug size={16} /> },
-  { k: 'billing', label: 'Subscription & billing', icon: <CreditCard size={16} /> },
+  { k: 'billing', label: 'Subscription & billing', icon: <CreditCard size={16} /> }, { k: 'data', label: 'Demo data', icon: <Database size={16} /> },
 ]
 
 export default function Settings() {
@@ -24,7 +25,7 @@ export default function Settings() {
           {SECTIONS.map((s) => <button key={s.k} onClick={() => setK(s.k)} className={cx('flex items-center gap-2.5 whitespace-nowrap rounded-lg px-3 py-2 text-[13.5px] font-medium', k === s.k ? 'bg-white text-ink ring-1 ring-line' : 'text-ink2 hover:bg-white/70')}><span className="text-mute">{s.icon}</span>{s.label}</button>)}
         </nav>
         <div className="max-w-3xl">
-          {k === 'company' && <Company />}{k === 'team' && <Team />}{k === 'notifications' && <Notifs />}{k === 'templates' && <Templates />}{k === 'regional' && <Regional />}{k === 'integrations' && <Integrations />}{k === 'billing' && <Billing />}
+          {k === 'company' && <Company />}{k === 'team' && <Team />}{k === 'notifications' && <Notifs />}{k === 'templates' && <Templates />}{k === 'regional' && <Regional />}{k === 'integrations' && <Integrations />}{k === 'billing' && <Billing />}{k === 'data' && <DemoData />}
         </div>
       </div>
     </div>
@@ -143,21 +144,39 @@ function Integrations() {
 }
 
 function Billing() {
-  const { toast } = useApp()
+  const { toast, invoices } = useApp()
+  const invoiceCount = invoices.length
   const [pm, setPm] = useState(false)
-  const inv: [string, string, number][] = [['INV-0605', 'Jun 1, 2025', 149], ['INV-0505', 'May 1, 2025', 149], ['INV-0405', 'Apr 1, 2025', 149]]
+  const m0 = TODAY.slice(0, 7)
+  const inv: [string, string, number][] = [1, 2, 3].map((n) => { const k = addMonths(m0, -(n - 1)); return [`INV-${k.replace('-', '').slice(2)}`, fmtDate(k + '-01'), 149] })
+  const renew = fmtDate(addMonths(m0, 1) + '-01')
   return (
     <div className="space-y-4">
       <Card>
         <CardHeader title="Subscription" action={<Badge tone="amber" dot={false}>DEMO PLAN</Badge>} />
-        <div className="flex flex-wrap items-end justify-between gap-4"><div><div className="text-[22px] font-semibold tracking-tight">Growth <span className="text-[15px] font-medium text-mute">$149 / month</span></div><p className="text-[13px] text-mute">Renews July 1, 2025. Demo billing: no charges are made.</p></div><div className="flex gap-2"><Button onClick={() => toast('Plan comparison is disabled in the demo', 'info')}>Change plan</Button><Button onClick={() => setPm(true)}>Payment method</Button></div></div>
+        <div className="flex flex-wrap items-end justify-between gap-4"><div><div className="text-[22px] font-semibold tracking-tight">Growth <span className="text-[15px] font-medium text-mute">$149 / month</span></div><p className="text-[13px] text-mute">Renews {renew}. Demo billing: no charges are made.</p></div><div className="flex gap-2"><Button onClick={() => toast('Plan comparison is disabled in the demo', 'info')}>Change plan</Button><Button onClick={() => setPm(true)}>Payment method</Button></div></div>
         <div className="mt-5 space-y-3">
-          {[['Active invoices', 26, 500], ['Team seats', 3, 5], ['AI follow-up drafts this month', 41, 200]].map(([l, u, m]) => <div key={l as string}><div className="mb-1 flex justify-between text-[12.5px]"><span className="text-mute">{l}</span><b className="tnum">{u} / {m}</b></div><Progress value={((u as number) / (m as number)) * 100} tone="bg-navy" /></div>)}
+          {[['Active invoices', invoiceCount, 500], ['Team seats', 3, 5], ['AI follow-up drafts this month', 41, 200]].map(([l, u, m]) => <div key={l as string}><div className="mb-1 flex justify-between text-[12.5px]"><span className="text-mute">{l}</span><b className="tnum">{u} / {m}</b></div><Progress value={((u as number) / (m as number)) * 100} tone="bg-navy" /></div>)}
         </div>
       </Card>
       <Card pad={false}><div className="p-5 pb-3"><CardHeader title="Billing history" /></div>
         <TableWrap className="rounded-none border-0 border-t"><thead><tr><Th>Invoice</Th><Th>Date</Th><Th right>Amount</Th><Th right></Th></tr></thead><tbody>{inv.map((r) => <tr key={r[0]}><Td className="font-medium">{r[0]}</Td><Td>{r[1]}</Td><Td right>{usd(r[2])}</Td><Td right><Button size="sm" variant="ghost" onClick={() => toast(`${r[0]} download simulated`, 'info')}>Download</Button></Td></tr>)}</tbody></TableWrap></Card>
       <Modal open={pm} onClose={() => setPm(false)} title="Payment method" width="max-w-sm" footer={<Button variant="primary" onClick={() => setPm(false)}>Close</Button>}><p className="text-[13.5px] text-ink2">Visa ending 4242 (demo). Card details are not collected or stored in this prototype.</p></Modal>
     </div>
+  )
+}
+
+function DemoData() {
+  const { resetDemo } = useApp()
+  const [ask, setAsk] = useState(false)
+  return (
+    <Card>
+      <CardHeader title="Demo data" sub="CollectFlow is a prototype. Everything here is fictional and stored only in this browser." action={<Badge tone="amber" dot={false}>DEMO</Badge>} />
+      <p className="text-[13.5px] leading-relaxed text-ink2">Payments, follow-ups, notes, retainage changes and imported invoices persist in local browser storage so they survive a refresh. Resetting removes those changes and restores the original fictional dataset. No backend, accounting system or email service is involved.</p>
+      <div className="mt-5"><Button variant="danger" onClick={() => setAsk(true)}>Reset demo data</Button></div>
+      <Modal open={ask} onClose={() => setAsk(false)} title="Reset demo data?" width="max-w-sm" footer={<><Button onClick={() => setAsk(false)}>Cancel</Button><Button variant="primary" onClick={() => { setAsk(false); resetDemo() }}>Reset</Button></>}>
+        <p className="text-[13.5px] text-ink2">All changes you made in this browser will be discarded.</p>
+      </Modal>
+    </Card>
   )
 }

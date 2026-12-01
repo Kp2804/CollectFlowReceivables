@@ -2,7 +2,7 @@ import { useMemo, useState, type ReactNode } from 'react'
 import { LayoutDashboard, FileText, FolderKanban, Users, BellRing, Landmark, BarChart3, Settings, Bell, CalendarDays, Menu, HelpCircle, ChevronsUpDown, LogOut, UserRound, Building2, Keyboard } from 'lucide-react'
 import { useApp, RANGES, type Page } from '../store'
 import { Avatar, Badge, Button, MenuItem, Modal, Popover, SearchInput, Toasts } from './ui'
-import { cx, fmtDate, relDay, usd } from '../lib/format'
+import { TODAY, cx, fmtDate, usd } from '../lib/format'
 import { outstandingOf } from '../lib/derive'
 
 const NAV: { page: Page; label: string; icon: ReactNode }[] = [
@@ -28,7 +28,7 @@ function Logo() {
 
 function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
   const { route, nav, invoices, followups, setHelp } = useApp()
-  const todayCount = followups.filter((f) => f.status === 'open' && f.due === '2025-06-16').length
+  const todayCount = followups.filter((f) => f.status === 'open' && f.due === TODAY).length
   return (
     <div className="flex h-full flex-col bg-white">
       <div className="flex h-16 items-center justify-between px-5"><Logo /><Badge tone="amber" dot={false}>DEMO</Badge></div>
@@ -65,7 +65,7 @@ function GlobalSearch() {
     const s = q.trim().toLowerCase()
     if (!s) return null
     return {
-      inv: invoices.filter((i) => i.id.toLowerCase().includes(s) || customers.find((c) => c.id === i.customerId)!.name.toLowerCase().includes(s)).slice(0, 5),
+      inv: invoices.filter((i) => i.id.toLowerCase().includes(s) || (customers.find((c) => c.id === i.customerId)?.name ?? '').toLowerCase().includes(s)).slice(0, 5),
       cus: customers.filter((c) => (c.name + c.contact).toLowerCase().includes(s)).slice(0, 4),
       prj: projects.filter((p) => (p.name + p.number).toLowerCase().includes(s)).slice(0, 4),
     }
@@ -103,7 +103,7 @@ function Notifications() {
             {notifications.map((n) => (
               <button key={n.id} onClick={() => { readNotification(n.id); close(); if (n.link.id && n.link.page === 'invoices') { nav('invoices'); setOpenInvoice(n.link.id) } else nav(n.link.page as Page, n.link.id, n.link.params) }} className="flex w-full gap-2.5 rounded-lg px-3 py-2.5 text-left hover:bg-slate-50">
                 <span className={cx('mt-1.5 size-2 shrink-0 rounded-full', n.read ? 'bg-transparent' : 'bg-red-500')} />
-                <span><span className="block text-[13px] font-medium">{n.title}</span><span className="block text-[12.5px] text-mute">{n.body}</span><span className="mt-0.5 block text-[11.5px] text-faint">{relDay(n.when.slice(0, 10))}</span></span>
+                <span><span className="block text-[13px] font-medium">{n.title}</span><span className="block text-[12.5px] text-mute">{n.body}</span></span>
               </button>
             ))}
           </div>
@@ -153,7 +153,7 @@ export function Shell({ children }: { children: ReactNode }) {
           <li><b className="text-ink">Follow-ups</b> contains the “Draft a follow-up” assistant. Drafts are never sent.</li>
           <li><b className="text-ink">Shared state:</b> recording a payment updates the dashboard, customers, projects and reports.</li>
           <li>Press <kbd className="rounded border border-line bg-slate-50 px-1.5 text-[12px]">Esc</kbd> to close drawers and dialogs.</li>
-          <li className="text-mute">Today in this demo is {fmtDate('2025-06-16')}.</li>
+          <li className="text-mute">Today is {fmtDate(TODAY)}.</li>
         </ul>
       </Modal>
       <Toasts toasts={toasts} />

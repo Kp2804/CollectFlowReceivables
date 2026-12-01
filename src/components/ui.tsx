@@ -210,7 +210,7 @@ export function Toasts({ toasts }: { toasts: { id: number; text: string; tone?: 
   return (
     <div className="pointer-events-none fixed bottom-5 left-1/2 z-[100] flex -translate-x-1/2 flex-col items-center gap-2">
       {toasts.map((t) => (
-        <div key={t.id} className="pointer-events-auto flex items-center gap-2 rounded-lg bg-ink px-4 py-2.5 text-[13px] font-medium text-white shadow-lg"><Check size={15} className="text-emerald-400" />{t.text}</div>
+        <div key={t.id} role="status" className={`pointer-events-auto flex items-center gap-2 rounded-lg px-4 py-2.5 text-[13px] font-medium text-white shadow-lg ${t.tone === 'error' ? 'bg-red-700' : 'bg-ink'}`}>{t.tone === 'error' ? <X size={15} /> : <Check size={15} className="text-emerald-400" />}{t.text}</div>
       ))}
     </div>
   )

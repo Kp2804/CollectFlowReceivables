@@ -1,6 +1,6 @@
 import { AppProvider, useApp } from './store'
 import { Shell } from './components/Shell'
-import { InvoiceDrawer, DraftModal } from './components/invoice'
+import { InvoiceDrawer, DraftModal, ScheduleModal } from './components/invoice'
 import { AddInvoiceModal, ImportModal } from './components/importer'
 import Overview from './pages/Overview'
 import Invoices from './pages/Invoices'
@@ -23,6 +23,7 @@ export default function App() {
       <Shell><Router /></Shell>
       <InvoiceDrawer />
       <DraftModal />
+      <ScheduleModal />
       <ImportModal />
       <AddInvoiceModal />
     </AppProvider>

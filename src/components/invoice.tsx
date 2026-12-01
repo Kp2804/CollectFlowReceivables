@@ -1,11 +1,11 @@
 import { useState } from 'react'
-import { X, CreditCard, PhoneCall, FileText, RefreshCw, Plus, ExternalLink } from 'lucide-react'
+import { CalendarPlus, X, CreditCard, PhoneCall, FileText, RefreshCw, Plus, ExternalLink } from 'lucide-react'
 import { useApp } from '../store'
 import type { Invoice } from '../data'
 import { TEAM } from '../data'
-import { dpd, isDisputed, nextActionOf, outstandingOf, paidOf, retStatusOf, statusOf, toneOf, STATUSES, type Status } from '../lib/derive'
+import { dpd, isDisputed, nextActionOf, outstandingOf, paidOf, retStatusOf, statusOf, toneOf, validatePayment, STATUSES, type Status } from '../lib/derive'
 import { TODAY, addDays, cx, fmtDate, shortDate, usd } from '../lib/format'
-import { Badge, Button, Drawer, Field, KV, Modal, Select, SectionTitle, TableWrap, Td, Th, Timeline, inputCls } from './ui'
+import { Badge, Button, Drawer, Empty, Field, KV, Modal, Select, SectionTitle, TableWrap, Td, Th, Timeline, inputCls } from './ui'
 import { DraftAssistant } from './DraftAssistant'
 import { NotesPanel } from './NotesPanel'
 
@@ -13,8 +13,8 @@ export const StatusBadge = ({ inv }: { inv: Invoice }) => { const s = statusOf(i
 
 export function InvoiceTable({ list, hide = [] }: { list: Invoice[]; hide?: string[] }) {
   const { setOpenInvoice, customers, projects } = useApp()
-  const cn = (id: string) => customers.find((c) => c.id === id)!.name
-  const pn = (id: string) => projects.find((p) => p.id === id)!.name
+  const cn = (id: string) => customers.find((c) => c.id === id)?.name ?? 'Unknown customer'
+  const pn = (id: string) => projects.find((p) => p.id === id)?.name ?? 'Unknown project'
   const show = (k: string) => !hide.includes(k)
   return (
     <TableWrap>
@@ -36,7 +36,7 @@ export function InvoiceTable({ list, hide = [] }: { list: Invoice[]; hide?: stri
               <Td right className="text-ink2">{paidOf(i) ? usd(paidOf(i)) : '—'}</Td>
               <Td right className="font-semibold">{usd(outstandingOf(i))}</Td>
               <Td right className="text-ink2">{i.retainage ? usd(i.retainage) : '—'}</Td>
-              <Td><StatusBadge inv={i} /></Td>
+              <Td><div className="flex items-center gap-2"><StatusBadge inv={i} />{d > 0 && statusOf(i) !== 'Overdue' && <span className="text-[11.5px] font-medium text-red-600">{d}d past due</span>}</div></Td>
               <Td className="text-ink2">{nextActionOf(i)}</Td>
             </tr>
           )
@@ -49,11 +49,13 @@ export function InvoiceTable({ list, hide = [] }: { list: Invoice[]; hide?: stri
 export function InvoiceDrawer() {
   const { openInvoice, setOpenInvoice, invoices, customers, projects, nav, setDraft, setOwner, setPromiseStatus } = useApp()
   const [modal, setModal] = useState<null | 'pay' | 'log' | 'status' | 'promise'>(null)
+  const { setScheduleFor } = useApp()
   const inv = invoices.find((i) => i.id === openInvoice)
   const close = () => { setOpenInvoice(null); setModal(null) }
   if (!inv) return <Drawer open={false} onClose={close}>{null}</Drawer>
-  const cust = customers.find((c) => c.id === inv.customerId)!
-  const proj = projects.find((p) => p.id === inv.projectId)!
+  const cust = customers.find((c) => c.id === inv.customerId)
+  const proj = projects.find((p) => p.id === inv.projectId)
+  if (!cust || !proj) return <Drawer open onClose={close}><div className="p-6"><Empty title="This invoice references a missing customer or project" sub={inv.id} /></div></Drawer>
   const paid = paidOf(inv), out = outstandingOf(inv), d = dpd(inv)
   return (
     <>
@@ -71,6 +73,7 @@ export function InvoiceDrawer() {
           <Button size="sm" variant="primary" icon={<CreditCard size={14} />} disabled={out <= 0} onClick={() => setModal('pay')}>Record payment</Button>
           <Button size="sm" icon={<PhoneCall size={14} />} onClick={() => setModal('log')}>Log follow-up</Button>
           <Button size="sm" icon={<FileText size={14} />} onClick={() => setDraft({ invoiceId: inv.id })}>Create reminder draft</Button>
+          <Button size="sm" icon={<CalendarPlus size={14} />} disabled={out <= 0} onClick={() => setScheduleFor({ invoiceId: inv.id })}>Schedule follow-up</Button>
           <Button size="sm" icon={<RefreshCw size={14} />} onClick={() => setModal('status')}>Update status</Button>
         </div>
         <div className="flex-1 overflow-auto px-6 py-5">
@@ -139,14 +142,14 @@ function PaymentModal({ inv, open, onClose }: { inv: Invoice; open: boolean; onC
   const out = outstandingOf(inv)
   const [amt, setAmt] = useState(String(out)), [method, setMethod] = useState('ACH'), [ref, setRef] = useState(''), [date, setDate] = useState(TODAY)
   const n = Number(amt)
-  const err = !n || n <= 0 ? 'Enter an amount greater than zero.' : n > out ? `Amount exceeds the outstanding balance of ${usd(out)}.` : ''
+  const err = validatePayment(inv, n, date, method, ref)
   return (
-    <Modal open={open} onClose={onClose} title="Record payment" sub={`${inv.id} · Outstanding ${usd(out)}`} width="max-w-md"
-      footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" disabled={!!err} onClick={() => { recordPayment(inv.id, n, method, ref, date); onClose() }}>Record payment</Button></>}>
+    <Modal open={open} onClose={onClose} title="Record payment" sub={`${inv.id} · Collectible balance ${usd(out, { cents: true })}${inv.retainage && inv.retState !== 'Released' ? ` · ${usd(inv.retainage)} retainage held separately` : ''}`} width="max-w-md"
+      footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" disabled={!!err} onClick={() => { if (recordPayment(inv.id, n, method, ref, date)) onClose() }}>Record payment</Button></>}>
       <div className="space-y-4">
-        <Field label="Amount received (USD)" hint={err || (n < out && n > 0 ? `Remaining after this payment: ${usd(out - n)}` : 'Simulated: no money moves in this prototype.')}><input className={inputCls} value={amt} onChange={(e) => setAmt(e.target.value.replace(/[^\d.]/g, ''))} inputMode="decimal" /></Field>
+        <Field label="Amount received (USD)" hint={err || (n < out && n > 0 ? `Remaining after this payment: ${usd(out - n, { cents: true })}` : 'Simulated: no money moves in this prototype.')}><input className={cx(inputCls, err && 'border-red-300')} value={amt} onChange={(e) => setAmt(e.target.value.replace(/[^\d.]/g, ''))} inputMode="decimal" aria-invalid={!!err} /></Field>
         <div className="grid grid-cols-2 gap-3">
-          <Field label="Payment date"><input type="date" className={inputCls} value={date} onChange={(e) => setDate(e.target.value)} /></Field>
+          <Field label="Payment date"><input type="date" className={inputCls} value={date} min={inv.date} max={TODAY} onChange={(e) => setDate(e.target.value)} /></Field>
           <Field label="Method"><select className={inputCls} value={method} onChange={(e) => setMethod(e.target.value)}>{['ACH', 'Check', 'Wire', 'Credit card'].map((m) => <option key={m}>{m}</option>)}</select></Field>
         </div>
         <Field label="Reference"><input className={inputCls} placeholder="e.g. ACH-88214 or check number" value={ref} onChange={(e) => setRef(e.target.value)} /></Field>
@@ -209,3 +212,27 @@ export function DraftModal() {
   )
 }
 export { TableWrap }
+
+export function ScheduleModal() {
+  const { scheduleFor, setScheduleFor, invoices, scheduleFollowup, customers } = useApp()
+  const open = invoices.filter((i) => outstandingOf(i) > 0)
+  const [id, setId] = useState(scheduleFor?.invoiceId ?? open[0]?.id ?? '')
+  const [date, setDate] = useState(addDays(TODAY, 2)), [ch, setCh] = useState<'Email' | 'Call' | 'Text'>('Email'), [action, setAction] = useState('')
+  if (!scheduleFor) return null
+  const inv = invoices.find((i) => i.id === id)
+  const err = !inv ? 'Choose an invoice with an open balance.' : date < TODAY ? 'Choose today or a future date.' : date < inv.date ? 'Date precedes the invoice date.' : ''
+  const close = () => setScheduleFor(null)
+  return (
+    <Modal open onClose={close} title="Schedule follow-up" sub="Creates an open follow-up on the Follow-ups screen" width="max-w-md"
+      footer={<><span className="mr-auto text-[12.5px] text-red-600">{err}</span><Button onClick={close}>Cancel</Button><Button variant="primary" disabled={!!err} onClick={() => { if (scheduleFollowup(id, date, ch, action)) close() }}>Schedule</Button></>}>
+      <div className="space-y-4">
+        <Field label="Invoice"><select className={inputCls} value={id} disabled={!!scheduleFor.invoiceId} onChange={(e) => setId(e.target.value)}>{(scheduleFor.invoiceId ? invoices.filter((i) => i.id === scheduleFor.invoiceId) : open).map((i) => <option key={i.id} value={i.id}>{i.id} · {customers.find((c) => c.id === i.customerId)?.name ?? 'Unknown'} · {usd(outstandingOf(i))}</option>)}</select></Field>
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="Date"><input type="date" className={inputCls} value={date} min={TODAY} onChange={(e) => setDate(e.target.value)} /></Field>
+          <Field label="Channel"><select className={inputCls} value={ch} onChange={(e) => setCh(e.target.value as any)}>{['Email', 'Call', 'Text'].map((m) => <option key={m}>{m}</option>)}</select></Field>
+        </div>
+        <Field label="Planned action"><input className={inputCls} value={action} onChange={(e) => setAction(e.target.value)} placeholder="e.g. Confirm payment status" /></Field>
+      </div>
+    </Modal>
+  )
+}

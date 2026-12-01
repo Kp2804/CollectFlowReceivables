@@ -1,11 +1,12 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { usd, cx } from '../lib/format'
 
 export function useWidth() {
   const ref = useRef<HTMLDivElement>(null)
   const [w, setW] = useState(600)
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!ref.current) return
+    setW(Math.max(260, ref.current.getBoundingClientRect().width))
     const ro = new ResizeObserver(([e]) => setW(Math.max(260, e.contentRect.width)))
     ro.observe(ref.current)
     return () => ro.disconnect()

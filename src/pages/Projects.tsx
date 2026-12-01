@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { ArrowLeft, Mail, Phone, MapPin, CalendarDays, HardHat } from 'lucide-react'
 import { useApp } from '../store'
-import { summarize } from '../lib/stats'
+import { behaviour, summarize } from '../lib/stats'
 import { dpd, retStatusOf } from '../lib/derive'
 import { Badge, Button, Card, CardHeader, Empty, KV, Progress, SearchInput, Segmented, TableWrap, Td, Th } from '../components/ui'
 import { InvoiceTable } from '../components/invoice'
@@ -24,8 +24,8 @@ function ProjectList() {
   return (
     <div>
       <PageHeader title="Projects" sub="Receivables by job: what’s been billed, collected, held and still owed." />
-      <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        {[['Active projects', projects.filter((p) => p.status === 'Active').length + ''], ['Total invoiced', usd(tot.invoiced)], ['Outstanding', usd(tot.outstanding)], ['Retainage held', usd(tot.retainage)]].map(([l, v]) => (
+      <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-5">
+        {[['Active projects', projects.filter((p) => p.status === 'Active').length + ''], ['Total invoiced', usd(tot.invoiced)], ['Outstanding', usd(tot.outstanding)], ['Past due', usd(tot.overdueAmt)], ['Retainage held', usd(tot.retainage)]].map(([l, v]) => (
           <Card key={l} className="!p-4"><div className="text-[12.5px] text-mute">{l}</div><div className="mt-1 text-[22px] font-semibold tracking-tight tnum">{v}</div></Card>
         ))}
       </div>
@@ -35,7 +35,7 @@ function ProjectList() {
       </div>
       {list.length === 0 ? <Card pad={false}><Empty title="No projects match" /></Card> : (
         <TableWrap>
-          <thead><tr><Th>Project</Th><Th>General contractor</Th><Th right>Project value</Th><Th right>Invoiced</Th><Th right>Collected</Th><Th right>Outstanding</Th><Th right>Retainage</Th><Th right>Overdue inv.</Th><Th>Status</Th></tr></thead>
+          <thead><tr><Th>Project</Th><Th>General contractor</Th><Th right>Project value</Th><Th right>Invoiced</Th><Th right>Collected</Th><Th right>Outstanding</Th><Th right>Retainage</Th><Th right>Past due</Th><Th right>Open inv.</Th><Th>Status</Th></tr></thead>
           <tbody>
             {list.map(({ p, c, s }) => (
               <tr key={p.id} onClick={() => nav('projects', p.id)} className="cursor-pointer hover:bg-slate-50/80">
@@ -46,7 +46,7 @@ function ProjectList() {
                 <Td right className="text-emerald-700">{usd(s.collected)}</Td>
                 <Td right className="font-semibold">{usd(s.outstanding)}</Td>
                 <Td right>{usd(s.retainage)}</Td>
-                <Td right>{s.overdueCount ? <span className="font-semibold text-red-600">{s.overdueCount}</span> : <span className="text-mute">0</span>}</Td>
+                <Td right>{s.overdueCount ? <span className="font-semibold text-red-600">{usd(s.overdueAmt)}<span className="ml-1 text-[12px] font-normal">({s.overdueCount})</span></span> : <span className="text-mute">—</span>}</Td><Td right>{s.openCount}</Td>
                 <Td><div className="flex gap-1.5"><Badge tone={p.status === 'Active' ? 'green' : 'slate'}>{p.status}</Badge>{s.overdueCount > 0 && <Badge tone="red" dot={false}>Overdue</Badge>}</div></Td>
               </tr>
             ))}
@@ -95,7 +95,7 @@ function ProjectDetail({ id }: { id: string }) {
           <div className="text-[14px] font-semibold">{c.name}</div>
           <div className="mt-0.5 text-[13px] text-mute">{c.contact} · {c.city}</div>
           <div className="mt-3 space-y-1.5 text-[13px]"><a className="flex items-center gap-2 hover:underline" href={`mailto:${c.email}`}><Mail size={14} className="text-mute" />{c.email}</a><div className="flex items-center gap-2"><Phone size={14} className="text-mute" />{c.phone}</div></div>
-          <div className="mt-4 flex items-center justify-between border-t border-line pt-3 text-[13px]"><span className="text-mute">Avg. days to pay</span><b className="tnum">{c.avgDaysToPay} days</b></div>
+          <div className="mt-4 flex items-center justify-between border-t border-line pt-3 text-[13px]"><span className="text-mute">Avg. days to pay</span><b className="tnum">{behaviour(c, invoices).avgDaysToPay ?? '—'} days</b></div>
         </Card>
       </div>
 

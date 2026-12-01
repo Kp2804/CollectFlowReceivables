@@ -4,6 +4,7 @@ import { useApp } from '../store'
 import type { Invoice } from '../data'
 import { Button, Field, Modal, Select, TableWrap, Td, Th, inputCls } from './ui'
 import { TODAY, addDays, cx, daysBetween, usd } from '../lib/format'
+import { isValidISO } from '../lib/dates'
 
 const FIELDS = [
   { key: 'id', label: 'Invoice number', req: true, syn: ['invoice', 'inv', 'number', 'no'] },
@@ -16,14 +17,17 @@ const FIELDS = [
 ] as const
 type FKey = (typeof FIELDS)[number]['key']
 
-const SAMPLE = `Inv #,Customer Name,Job,Date,Due,Gross Amount,Retainage Held
-IMS-2025-0445,Apex Commercial Builders,Riverside Medical Center,2025-06-13,2025-07-13,46500,4650
-IMS-2025-0446,Northstar General Contractors,Northpoint Office Tower,2025-06-13,2025-07-13,38200,3820
-IMS-2025-0447,Summit Property Development,Westlake Distribution Facility,2025-06-12,2025-07-12,27400,
-IMS-2025-0431,Apex Commercial Builders,Riverside Medical Center,2025-05-21,2025-06-20,80000,8000
-IMS-2025-0448,Harbor View Mechanical,Riverside Medical Center,2025-06-12,2025-07-12,12900,0
-IMS-2025-0449,Sterling Facilities Group,Greenfield Industrial Complex,06/31/2025,2025-07-30,19750,0
-IMS-2025-0450,Westbridge Construction,Greenfield Industrial Complex,2025-06-10,2025-07-10,9800,980`
+const d = (n: number) => addDays(TODAY, n)
+const sampleCSV = () => `Inv #,Customer Name,Job,Date,Due,Gross Amount,Retainage Held
+IMS-2026-0445,Apex Commercial Builders,Riverside Medical Center,${d(-3)},${d(27)},46500,4650
+IMS-2026-0446,Northstar General Contractors,Northpoint Office Tower,${d(-3)},${d(27)},38200,3820
+IMS-2026-0447,Summit Property Development,Westlake Distribution Facility,${d(-4)},${d(26)},27400,
+IMS-2026-0431,Apex Commercial Builders,Riverside Medical Center,${d(-26)},${d(4)},80000,8000
+IMS-2026-0448,Harbor View Mechanical,Riverside Medical Center,${d(-4)},${d(26)},12900,0
+IMS-2026-0449,Sterling Facilities Group,Greenfield Industrial Complex,06/31/2026,${d(30)},19750,0
+IMS-2026-0450,Westbridge Construction,Greenfield Industrial Complex,${d(-6)},${d(24)},9800,980
+IMS-2026-0451,Sterling Facilities Group,Greenfield Industrial Complex,${d(-2)},${d(28)},-5200,0
+IMS-2026-0452,Summit Property Development,Westlake Distribution Facility,${d(-2)},${d(28)},8000,9500`
 
 function parseCSV(text: string) {
   const rows: string[][] = []
@@ -34,7 +38,13 @@ function parseCSV(text: string) {
   }
   return { headers: rows[0] ?? [], rows: rows.slice(1).filter((r) => r.some(Boolean)) }
 }
-const validDate = (s: string) => /^\d{4}-\d{2}-\d{2}$/.test(s) && !isNaN(new Date(s + 'T00:00:00').getTime()) && new Date(s + 'T00:00:00').toISOString().slice(0, 10) === s
+const validDate = isValidISO
+
+function downloadRejected(headers: string[], rows: string[][], reasons: string[]) {
+  const esc = (v: string) => `"${v.replace(/"/g, '""')}"`
+  const csv = [[...headers, 'Rejection reason'], ...rows.map((r, i) => [...r, reasons[i]])].map((r) => r.map(esc).join(',')).join('\n')
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); a.download = 'rejected-rows.csv'; a.click()
+}
 
 export function ImportModal() {
   const { importOpen, setImportOpen } = useApp()
@@ -77,12 +87,19 @@ function ImportFlow({ onClose }: { onClose: () => void }) {
       if (!validDate(date)) errors.push(`Invalid invoice date “${date}” (use YYYY-MM-DD)`)
       if (!validDate(due)) errors.push(`Invalid due date “${due}”`)
       else if (validDate(date) && due < date) errors.push('Due date is before invoice date')
-      const amount = Number(g('amount').replace(/[$,]/g, ''))
-      if (!(amount > 0)) errors.push('Amount must be greater than zero')
+      const num = (v: string) => (v.trim() === '' ? NaN : Number(v.replace(/[$,\s]/g, '')))
+      const amount = num(g('amount'))
+      if (Number.isNaN(amount)) errors.push(`Amount “${g('amount')}” is not a number`)
+      else if (amount < 0) errors.push('Amount cannot be negative')
+      else if (amount === 0) errors.push('Amount must be greater than zero')
       const retRaw = g('retainage')
-      const ret = retRaw === '' ? 0 : Number(retRaw.replace(/[$,]/g, ''))
-      if (retRaw === '' && map.retainage) warnings.push('Retainage blank, treated as $0')
-      if (ret > amount * 0.15) warnings.push('Retainage above 15% of invoice')
+      const ret = retRaw.trim() === '' ? 0 : num(retRaw)
+      if (retRaw.trim() === '' && map.retainage) warnings.push('Retainage blank, treated as $0')
+      if (Number.isNaN(ret)) errors.push(`Retainage “${retRaw}” is not a number`)
+      else if (ret < 0) errors.push('Retainage cannot be negative')
+      else if (amount > 0 && ret > amount) errors.push('Retainage exceeds the invoice amount')
+      else if (ret > amount * 0.15) warnings.push('Retainage above 15% of invoice')
+      if (validDate(date) && date > TODAY) warnings.push('Invoice date is in the future')
       const ok = errors.length === 0
       const invoice: Invoice | null = ok ? {
         id, customerId: cust!.id, projectId: proj!.id, date, due, terms: `Net ${Math.max(0, daysBetween(date, due))}`, amount, retainage: ret, retRelease: addDays(due, 90), retState: 'Held', owner: 'Alex Morgan', payments: [], contacts: [],
@@ -116,7 +133,7 @@ function ImportFlow({ onClose }: { onClose: () => void }) {
           </label>
           <div className="flex items-center justify-between rounded-xl border border-line p-4">
             <div className="flex items-center gap-3"><FileSpreadsheet size={20} className="text-emerald-600" /><div><div className="text-[13.5px] font-medium">No file handy?</div><div className="text-[12.5px] text-mute">Load a sample with deliberate errors to see validation.</div></div></div>
-            <Button onClick={() => load('sample-q2-billings.csv', SAMPLE)}>Use sample file</Button>
+            <Button onClick={() => load('sample-billings.csv', sampleCSV())}>Use sample file</Button>
           </div>
           <div>
             <h4 className="mb-2 text-[12px] font-semibold uppercase tracking-wide text-mute">Required columns</h4>
@@ -162,7 +179,13 @@ function ImportFlow({ onClose }: { onClose: () => void }) {
               ))}
             </tbody>
           </TableWrap>
-          <p className="text-[12.5px] text-mute">Rows with errors are skipped. Rows with warnings import as shown. Imported invoices appear immediately in Invoices, Projects, Customers and Overview.</p>
+          {results.length > good.length && (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-red-200 bg-red-50 p-3 text-[12.5px] text-red-800">
+              <span><b>{results.length - good.length} row{results.length - good.length === 1 ? '' : 's'} will not be imported.</b> Nothing is dropped silently: each reason is listed above. Fix them in your file and re-upload, or download the rejected rows.</span>
+              <Button size="sm" onClick={() => downloadRejected(parsed!.headers, results.filter((r) => !r.invoice).map((r) => parsed!.rows[r.idx]), results.filter((r) => !r.invoice).map((r) => r.errors.join('; ')))}>Download rejected rows</Button>
+            </div>
+          )}
+          <p className="text-[12.5px] text-mute">Rows with warnings import as shown. Imported invoices are stored locally in this prototype and appear immediately in Invoices, Projects, Customers and Overview. No accounting system is contacted or synchronised.</p>
         </div>
       )}
     </Modal>
@@ -175,15 +198,16 @@ export function AddInvoiceModal() {
   if (!addOpen) return null
   const proj = projects.filter((p) => p.customerId === f.customerId)
   const dup = invoices.some((i) => i.id === f.id)
-  const err = !f.id ? 'Enter an invoice number' : dup ? 'Invoice number already exists' : !Number(f.amount) ? 'Enter an amount' : f.due < f.date ? 'Due date precedes invoice date' : ''
+  const amt = Number(f.amount), ret = Number(f.ret) || 0
+  const err = !f.id.trim() ? 'Enter an invoice number' : dup ? 'Invoice number already exists' : !proj.length ? 'This customer has no project' : !(amt > 0) ? 'Enter an amount greater than zero' : ret > amt ? 'Retainage exceeds invoice amount' : !isValidISO(f.date) || !isValidISO(f.due) ? 'Enter valid dates' : f.due < f.date ? 'Due date precedes invoice date' : ''
   return (
     <Modal open onClose={() => setAddOpen(false)} title="Add invoice" sub="Create a single invoice manually" width="max-w-lg"
       footer={<><span className="mr-auto text-[12.5px] text-red-600">{err}</span><Button onClick={() => setAddOpen(false)}>Cancel</Button><Button variant="primary" disabled={!!err} onClick={() => {
-        const amount = Number(f.amount), ret = Number(f.ret) || 0
-        addInvoices([{ id: f.id, customerId: f.customerId, projectId: proj[0]?.id ?? f.projectId, date: f.date, due: f.due, terms: `Net ${daysBetween(f.date, f.due)}`, amount, retainage: ret, retRelease: addDays(f.due, 90), retState: 'Held', owner: 'Alex Morgan', payments: [], contacts: [] }], 'manual'); setAddOpen(false)
+        const amount = amt
+        addInvoices([{ id: f.id.trim(), customerId: f.customerId, projectId: proj[0]?.id ?? f.projectId, date: f.date, due: f.due, terms: `Net ${daysBetween(f.date, f.due)}`, amount, retainage: ret, retRelease: addDays(f.due, 90), retState: 'Held', owner: 'Alex Morgan', payments: [], contacts: [] }], 'manual'); setAddOpen(false)
       }}>Create invoice</Button></>}>
       <div className="space-y-4">
-        <Field label="Invoice number"><input className={inputCls} placeholder="IMS-2025-0451" value={f.id} onChange={(e) => setF({ ...f, id: e.target.value })} /></Field>
+        <Field label="Invoice number"><input className={inputCls} placeholder="IMS-2026-0453" value={f.id} onChange={(e) => setF({ ...f, id: e.target.value })} /></Field>
         <div className="grid grid-cols-2 gap-3">
           <Field label="Customer"><select className={inputCls} value={f.customerId} onChange={(e) => setF({ ...f, customerId: e.target.value, projectId: projects.find((p) => p.customerId === e.target.value)?.id ?? '' })}>{customers.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>
           <Field label="Project"><select className={inputCls} value={f.projectId} onChange={(e) => setF({ ...f, projectId: e.target.value })}>{proj.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></Field>

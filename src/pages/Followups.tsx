@@ -1,8 +1,8 @@
 import { useState } from 'react'
-import { Check, RotateCcw, Clock, ExternalLink, X, Phone, Mail, MessageSquare } from 'lucide-react'
+import { CalendarPlus, Check, RotateCcw, Clock, ExternalLink, X, Phone, Mail, MessageSquare } from 'lucide-react'
 import { useApp } from '../store'
 import type { Followup } from '../data'
-import { dpd, lastContact, outstandingOf, paidOf, nextActionOf } from '../lib/derive'
+import { dpd, isDisputed, lastContact, outstandingOf, paidOf, nextActionOf } from '../lib/derive'
 import { Badge, Button, Card, Drawer, Empty, KV, Tabs, Timeline } from '../components/ui'
 import { StatusBadge } from '../components/invoice'
 import { DraftAssistant } from '../components/DraftAssistant'
@@ -13,7 +13,9 @@ type Tab = 'today' | 'upcoming' | 'overdue' | 'completed'
 const chIcon = { Call: <Phone size={13} />, Email: <Mail size={13} />, Text: <MessageSquare size={13} /> }
 
 export default function Followups() {
-  const { followups, invoices, customers, projects, route } = useApp()
+  const { followups: allFollowups, invoices, customers, projects, route, setScheduleFor } = useApp()
+  // Only follow-ups that reference a real invoice, and drop open ones on invoices with nothing left to collect.
+  const followups = allFollowups.filter((f) => { const i = invoices.find((x) => x.id === f.invoiceId); return i && customers.some((c) => c.id === i.customerId) && projects.some((p) => p.id === i.projectId) && (f.status === 'done' || outstandingOf(i) > 0) })
   const [tab, setTab] = useState<Tab>((route.params.tab as Tab) ?? 'today')
   const [sel, setSel] = useState<string | null>(null)
   const inTab = (f: Followup, t: Tab) => (t === 'completed' ? f.status === 'done' : f.status === 'open' && (t === 'today' ? f.due === TODAY : t === 'upcoming' ? f.due > TODAY : f.due < TODAY))
@@ -28,11 +30,11 @@ export default function Followups() {
   const todayAmt = followups.filter((f) => inTab(f, 'today')).reduce((s, f) => s + outstandingOf(invoices.find((i) => i.id === f.invoiceId)!), 0)
   return (
     <div>
-      <PageHeader title="Follow-ups" sub={`${counts[0]} due today · ${usd(todayAmt)} in play · prioritise promises and the oldest balances.`} />
+      <PageHeader title="Follow-ups" sub={`${counts[0]} due today · ${usd(todayAmt)} in play · prioritise promises and the oldest balances.`} actions={<Button variant="primary" icon={<CalendarPlus size={15} />} onClick={() => setScheduleFor({})}>Schedule follow-up</Button>} />
       <Tabs value={tab} onChange={(t) => { setTab(t); setSel(null) }} tabs={[{ value: 'today', label: 'Due Today', count: counts[0] }, { value: 'upcoming', label: 'Upcoming', count: counts[1] }, { value: 'overdue', label: 'Overdue', count: counts[2] }, { value: 'completed', label: 'Completed', count: counts[3] }]} />
       <div className="mt-5 grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_540px]">
         <div className="space-y-2.5">
-          {rows.length === 0 && <Card pad={false}><Empty title={tab === 'completed' ? 'Nothing completed yet' : 'You’re all caught up'} sub="No follow-ups in this view." /></Card>}
+          {rows.length === 0 && <Card pad={false}><Empty title={tab === 'completed' ? 'Nothing completed yet' : 'You’re all caught up'} sub="No follow-ups in this view. Use Schedule follow-up to add one." /></Card>}
           {rows.map(({ f, i, c, p }) => {
             const lc = lastContact(i), d = dpd(i)
             const active = cur?.id === f.id
@@ -46,6 +48,7 @@ export default function Followups() {
                 <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-[12px] text-mute">
                   <span>Last contact: {lc ? `${shortDate(lc.date)} (${lc.type.toLowerCase()})` : 'None'}</span>
                   <span className={f.due < TODAY && f.status === 'open' ? 'font-medium text-red-600' : ''}>{f.status === 'done' ? `Completed ${shortDate(f.doneOn)}` : `Scheduled ${relDay(f.due).toLowerCase() === 'today' ? 'today' : shortDate(f.due)}`}</span>
+                  {isDisputed(i) && <Badge tone="purple" dot={false}>Disputed</Badge>}
                   {i.promise?.status === 'Pending' && <Badge tone="amber" dot={false}>Promise {shortDate(i.promise.date)}</Badge>}
                 </div>
               </button>
@@ -76,6 +79,7 @@ function Detail({ f, onClose, mobile }: { f: Followup; onClose: () => void; mobi
           <KV k="Due date" v={fmtDate(i.due)} /><KV k="Days overdue" v={d > 0 ? <span className="text-red-600">{d}</span> : '0'} /><KV k="Paid to date" v={usd(paidOf(i))} />
         </dl>
         <div className="mt-4 rounded-lg bg-slate-50 p-3 text-[13px]"><b>Recommended: </b>{f.action}<div className="mt-0.5 text-[12px] text-mute">Suggested by invoice status: {nextActionOf(i)}</div></div>
+        {isDisputed(i) && <div className="mt-3 rounded-lg border border-violet-200 bg-violet-50/60 p-3 text-[12.5px] text-violet-900"><b>Open dispute:</b> {i.dispute!.reason}<br />Use the “Dispute clarification” draft rather than a standard payment reminder.</div>}
         <div className="mt-4 flex flex-wrap gap-2">
           {f.status === 'open' ? (
             <>
