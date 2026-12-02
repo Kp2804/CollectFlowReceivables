@@ -24,7 +24,9 @@ export default function Overview() {
   const prevMonthStart = addMonths(monthKey(TODAY), -1) + '-01'
   const elapsed = daysBetween(monthStart, TODAY)
   const collected = collectedBetween(invoices, monthStart, TODAY)
-  const prevCollected = collectedBetween(invoices, prevMonthStart, addDays(prevMonthStart, elapsed))
+  const prevMonthEnd = addDays(monthStart, -1)
+  const prevPeriodEnd = addDays(prevMonthStart, elapsed)
+  const prevCollected = collectedBetween(invoices, prevMonthStart, prevPeriodEnd > prevMonthEnd ? prevMonthEnd : prevPeriodEnd)
   const total = cur.outstanding
   const buckets = agingBuckets(invoices)
   const bd = pastDueBreakdown(invoices)

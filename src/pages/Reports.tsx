@@ -2,11 +2,11 @@ import { useState, type ReactNode } from 'react'
 import { Download, Printer, FileText, Table2 } from 'lucide-react'
 import { useApp } from '../store'
 import { BUCKETS, bucketOf, dpd, heldRet, outstandingOf, retStatusOf, RET_STATUSES } from '../lib/derive'
-import { agingBuckets, behaviour, followupEffectiveness, monthlySeries, summarize } from '../lib/stats'
+import { agingBuckets, collectedBetween, behaviour, followupEffectiveness, monthlySeries, summarize } from '../lib/stats'
 import { Button, Card, CardHeader, MenuItem, Popover, Select, Tabs, TableWrap, Td, Th } from '../components/ui'
 import { ColumnChart, Donut, HBars, LineChart } from '../components/charts'
 import { PageHeader } from '../components/PageHeader'
-import { TODAY, addDays } from '../lib/dates'
+import { todayISO, rangeStart } from '../lib/dates'
 import { usd } from '../lib/format'
 import { retTone } from './Retainage'
 
@@ -16,6 +16,7 @@ const RET_COL: Record<string, string> = { Held: '#94a3b8', 'Approaching release'
 
 export default function Reports() {
   const { invoices, customers, projects, route, toast, range } = useApp()
+  const TODAY = todayISO()
   const [tab, setTab] = useState<Tab>(route.params.tab ?? 'aging')
   const [cust, setCust] = useState('all'), [proj, setProj] = useState('all')
   const fi = invoices.filter((i) => (cust === 'all' || i.customerId === cust) && (proj === 'all' || i.projectId === proj))
@@ -30,13 +31,13 @@ export default function Reports() {
     rows = customers.filter((c) => cust === 'all' || c.id === cust).map((c) => { const bb = agingBuckets(fi.filter((i) => i.customerId === c.id)); return [c.name, ...bb, bb.reduce((a, x) => a + x, 0)] })
   } else if (tab === 'collection') {
     title = 'Collection performance'; sub = `Billed versus collected from recorded invoices and payments · ${range.label}`
-    const m = monthlySeries(fi, 6).filter((x) => x.key >= range.from.slice(0, 7))
+    const m = monthlySeries(fi, 6, range.from, TODAY)
     chart = m.length ? <LineChart labels={m.map((x) => x.label)} height={270} series={[{ name: 'Collected', color: '#059669', values: m.map((x) => x.collected) }, { name: 'Billed', color: '#94a3b8', values: m.map((x) => x.billed), dashed: true }]} /> : <p className="text-[13px] text-mute">No months in range.</p>
     head = ['Month', 'Billed', 'Collected', 'Collection rate']
     rows = m.map((x) => [x.key, x.billed, x.collected, x.billed ? `${Math.round((x.collected / x.billed) * 100)}%` : '—'])
   } else if (tab === 'behaviour') {
     title = 'Customer payment behaviour'; sub = 'How long each customer takes to pay'
-    const cs = customers.filter((c) => cust === 'all' || c.id === cust).map((c) => ({ c, b: behaviour(c, invoices) }))
+    const cs = customers.filter((c) => cust === 'all' || c.id === cust).map((c) => ({ c, b: behaviour(c, fi) }))
     chart = <HBars rows={cs.map(({ c, b }) => ({ label: c.name, sub: b.reliability, value: b.avgDaysToPay ?? 0, color: (b.avgDaysToPay ?? 0) > 55 ? '#e5484d' : (b.avgDaysToPay ?? 0) > 45 ? '#f5b73b' : '#10b981' }))} format={(n) => (n ? `${n} days` : 'No data')} />
     head = ['Customer', 'Avg. days to pay', 'Avg. delay (days)', '% paid late', 'Paid invoices', 'Reliability']
     rows = cs.map(({ c, b }) => [c.name, b.avgDaysToPay ?? '—', b.avgDelay ?? '—', b.pctLate === null ? '—' : `${b.pctLate}%`, b.paidCount, b.reliability])
@@ -60,7 +61,7 @@ export default function Reports() {
     rows = projects.filter((p) => proj === 'all' || p.id === proj).map((p) => { const l = rl.filter((i) => i.projectId === p.id); return [p.name, l.reduce((a, i) => a + i.retainage, 0), l.filter((i) => retStatusOf(i) === 'Approaching release').reduce((a, i) => a + i.retainage, 0), l.filter((i) => retStatusOf(i) === 'Overdue').reduce((a, i) => a + i.retainage, 0), l.map((i) => i.retRelease).sort()[0] ?? '—'] })
   } else {
     title = 'Follow-up effectiveness'; sub = `Share of logged contacts followed by a payment within 14 days · ${range.label}`
-    const eff = Object.entries(followupEffectiveness(invoices, range.from)).map(([type, v]) => ({ type, ...v, rate: v.contacts ? Math.round((v.paid / v.contacts) * 100) : 0 }))
+    const eff = Object.entries(followupEffectiveness(fi, range.from, TODAY)).map(([type, v]) => ({ type, ...v, rate: v.contacts ? Math.round((v.paid / v.contacts) * 100) : 0 }))
     chart = eff.length ? <HBars rows={eff.map((e) => ({ label: e.type, sub: `${e.contacts} contacts`, value: e.rate, color: e.rate >= 50 ? '#10b981' : '#10224a' }))} format={(n) => `${n}%`} /> : <p className="text-[13px] text-mute">No contacts logged in this range.</p>
     head = ['Contact type', 'Contacts', 'Paid within 14 days', 'Rate']
     rows = eff.map((e) => [e.type, e.contacts, e.paid, `${e.rate}%`])
@@ -73,14 +74,14 @@ export default function Reports() {
     toast('CSV exported')
   }
   const sm = summarize(fi)
-  const last90 = invoices.filter((i) => i.date >= addDays(TODAY, -90)).reduce((a, i) => a + i.amount, 0)
-  const bs = customers.map((c) => behaviour(c, invoices))
+  const last90 = fi.filter((i) => i.date >= rangeStart('90', TODAY) && i.date <= TODAY).reduce((a, i) => a + i.amount, 0)
+  const bs = customers.map((c) => behaviour(c, fi))
   const paidDays = bs.filter((x) => x.avgDaysToPay !== null)
-  const fe = Object.values(followupEffectiveness(invoices, range.from))
+  const fe = Object.values(followupEffectiveness(fi, range.from, TODAY))
   const feTot = fe.reduce((a, x) => a + x.contacts, 0), fePaid = fe.reduce((a, x) => a + x.paid, 0)
   const kpis: Record<Tab, [string, string][]> = {
     aging: [['Past due share', sm.outstanding ? Math.round((sm.pastDueAmt / sm.outstanding) * 100) + '%' : '0%'], ['90+ days', usd(agingBuckets(fi)[4])]],
-    collection: [['Collected in range', usd(monthlySeries(fi, 6).filter((x) => x.key >= range.from.slice(0, 7)).reduce((a, x) => a + x.collected, 0))], ['DSO (outstanding ÷ 90-day billings × 90)', last90 ? Math.round((sm.outstanding / last90) * 90) + ' days' : 'No data']],
+    collection: [['Collected in range', usd(collectedBetween(fi, range.from, TODAY))], ['DSO (outstanding ÷ 90-day billings × 90)', last90 ? Math.round((sm.outstanding / last90) * 90) + ' days' : 'No data']],
     behaviour: [['Avg. days to pay (all customers)', paidDays.length ? Math.round(paidDays.reduce((a, x) => a + x.avgDaysToPay!, 0) / paidDays.length) + ' days' : 'No data'], ['Customers at risk', bs.filter((x) => x.reliability === 'At risk').length + '']],
     projects: [['Total outstanding', usd(sm.outstanding)], ['Retainage held', usd(sm.retainage)]],
     retainage: [['Total held', usd(sm.retainage)], ['Overdue retainage', usd(fi.filter((i) => i.retainage > 0 && retStatusOf(i) === 'Overdue').reduce((s, i) => s + i.retainage, 0))]],
@@ -97,7 +98,7 @@ export default function Reports() {
         <span className="flex h-9 items-center rounded-lg border border-line bg-white px-3 text-[13px]"><span className="mr-1.5 text-mute">Period</span><b>{range.label}</b></span>
         <Select value={cust} onChange={setCust} label="Customer" width="w-72" options={[{ value: 'all', label: 'All' }, ...customers.map((c) => ({ value: c.id, label: c.name }))]} />
         <Select value={proj} onChange={setProj} label="Project" width="w-72" options={[{ value: 'all', label: 'All' }, ...projects.map((p) => ({ value: p.id, label: p.name }))]} />
-        {(tab === 'collection' || tab === 'followups') && <span className="text-[12.5px] text-mute">Customer and project filters don’t apply here; the period follows the header date filter.</span>}
+        {(tab === 'collection' || tab === 'followups') && <span className="text-[12.5px] text-mute">Customer, project and inclusive header date filters apply.</span>}
       </div>
       <div className="mt-4 grid gap-4 lg:grid-cols-3">
         <Card className="lg:col-span-2"><CardHeader title={title} sub={sub} />{chart}</Card>

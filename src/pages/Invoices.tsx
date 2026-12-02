@@ -5,10 +5,12 @@ import { BUCKETS, STATUSES, bucketOf, dpd, isStale, outstandingOf, statusOf, typ
 import { Button, Card, Empty, SearchInput, Select } from '../components/ui'
 import { InvoiceTable } from '../components/invoice'
 import { PageHeader } from '../components/PageHeader'
-import { TODAY, addDays, daysBetween, fmtDate, usd } from '../lib/format'
+import { addDays, daysBetween, fmtDate, usd } from '../lib/format'
+import { todayISO } from '../lib/dates'
 
 export default function Invoices() {
   const { invoices, customers, projects, range, route, nav, setImportOpen, setAddOpen } = useApp()
+  const TODAY = todayISO()
   const p = route.params
   const [q, setQ] = useState('')
   const [status, setStatus] = useState<string>(p.status ?? 'all')
@@ -18,7 +20,7 @@ export default function Invoices() {
   const [stale, setStale] = useState(!!p.stale)
   const [bucket, setBucket] = useState<number | null>(p.bucket ?? null)
 
-  const inRange = invoices.filter((i) => i.date >= range.from)
+  const inRange = invoices.filter((i) => i.date >= range.from && i.date <= TODAY)
   const metrics = {
     total: inRange.length,
     open: inRange.filter((i) => outstandingOf(i) > 0),

@@ -1,10 +1,11 @@
 import { useMemo, useState } from 'react'
 import { Upload, FileSpreadsheet, AlertTriangle, XCircle, CheckCircle2 } from 'lucide-react'
-import { useApp } from '../store'
+import { useApp, useDemoSetting } from '../store'
 import type { Invoice } from '../data'
 import { Button, Field, Modal, Select, TableWrap, Td, Th, inputCls } from './ui'
 import { TODAY, addDays, cx, daysBetween, usd } from '../lib/format'
 import { isValidISO } from '../lib/dates'
+import { validateInvoice } from '../lib/derive'
 
 const FIELDS = [
   { key: 'id', label: 'Invoice number', req: true, syn: ['invoice', 'inv', 'number', 'no'] },
@@ -24,20 +25,33 @@ IMS-2026-0446,Northstar General Contractors,Northpoint Office Tower,${d(-3)},${d
 IMS-2026-0447,Summit Property Development,Westlake Distribution Facility,${d(-4)},${d(26)},27400,
 IMS-2026-0431,Apex Commercial Builders,Riverside Medical Center,${d(-26)},${d(4)},80000,8000
 IMS-2026-0448,Harbor View Mechanical,Riverside Medical Center,${d(-4)},${d(26)},12900,0
-IMS-2026-0449,Sterling Facilities Group,Greenfield Industrial Complex,06/31/2026,${d(30)},19750,0
+IMS-2026-0449,Sterling Facilities Group,Greenfield Industrial Complex,not-a-date,${d(30)},19750,0
 IMS-2026-0450,Westbridge Construction,Greenfield Industrial Complex,${d(-6)},${d(24)},9800,980
 IMS-2026-0451,Sterling Facilities Group,Greenfield Industrial Complex,${d(-2)},${d(28)},-5200,0
 IMS-2026-0452,Summit Property Development,Westlake Distribution Facility,${d(-2)},${d(28)},8000,9500`
 
-function parseCSV(text: string) {
+export function parseCSV(text: string) {
   const rows: string[][] = []
-  for (const line of text.trim().split(/\r?\n/)) {
-    const cells: string[] = []; let cur = '', q = false
-    for (const ch of line) { if (ch === '"') q = !q; else if (ch === ',' && !q) { cells.push(cur.trim()); cur = '' } else cur += ch }
-    cells.push(cur.trim()); rows.push(cells)
+  let cells: string[] = [], cur = '', quoted = false
+  const errors: Record<number, string> = {}
+  const push = () => { cells.push(cur.trim()); rows.push(cells); cells = []; cur = '' }
+  const source = text.replace(/^\uFEFF/, '')
+  for (let n = 0; n < source.length; n++) {
+    const ch = source[n]
+    if (ch === '"') {
+      if (quoted && source[n + 1] === '"') { cur += '"'; n++ }
+      else if (!quoted && cur.trim()) errors[rows.length] = 'Unexpected quote in unquoted field'
+      else quoted = !quoted
+    } else if (ch === ',' && !quoted) { cells.push(cur.trim()); cur = '' }
+    else if ((ch === '\n' || ch === '\r') && !quoted) { push(); if (ch === '\r' && source[n + 1] === '\n') n++ }
+    else cur += ch
   }
-  return { headers: rows[0] ?? [], rows: rows.slice(1).filter((r) => r.some(Boolean)) }
+  if (cur || cells.length || quoted) push()
+  if (quoted) errors[rows.length - 1] = 'Unclosed quoted field'
+  const headers = rows[0] ?? []
+  return { headers, rows: rows.slice(1), errors, headerError: !headers.length || headers.some((h) => !h) || new Set(headers).size !== headers.length || !!errors[0] }
 }
+const csvText = (rows: string[][]) => rows.map((r) => r.map((v) => `"${v.replace(/"/g, '""')}"`).join(',')).join('\n')
 const validDate = isValidISO
 
 function downloadRejected(headers: string[], rows: string[][], reasons: string[]) {
@@ -54,14 +68,14 @@ export function ImportModal() {
 
 function ImportFlow({ onClose }: { onClose: () => void }) {
   const { invoices, customers, projects, addInvoices } = useApp()
-  const [step, setStep] = useState(0)
-  const [file, setFile] = useState<{ name: string; text: string } | null>(null)
-  const [map, setMap] = useState<Record<FKey, string>>({} as any)
-  const parsed = useMemo(() => (file ? parseCSV(file.text) : null), [file])
+  const [file, setFile] = useDemoSetting('csvDraft', { name: '', text: '' })
+  const [step, setStep] = useState(file.text ? 1 : 0)
+  const [map, setMap] = useDemoSetting<Record<FKey, string>>('csvMapping', { id: '', customer: '', project: '', date: '', due: '', amount: '', retainage: '' })
+  const parsed = useMemo(() => (file.text ? parseCSV(file.text) : null), [file.text])
 
   const load = (name: string, text: string) => {
     const p = parseCSV(text)
-    const m: any = {}
+    const m = { id: '', customer: '', project: '', date: '', due: '', amount: '', retainage: '' }
     for (const f of FIELDS) { const h = p.headers.find((h) => !Object.values(m).includes(h) && f.syn.some((s) => h.toLowerCase().includes(s))); if (h) m[f.key] = h }
     // prefer exact "Invoice date" vs "Date"
     setMap(m); setFile({ name, text }); setStep(1)
@@ -74,31 +88,34 @@ function ImportFlow({ onClose }: { onClose: () => void }) {
     return parsed.rows.map((r, idx) => {
       const g = (k: FKey) => (map[k] ? r[parsed.headers.indexOf(map[k])] ?? '' : '')
       const errors: string[] = [], warnings: string[] = []
+      if (parsed.errors[idx + 1]) errors.push(parsed.errors[idx + 1])
+      if (r.length !== parsed.headers.length) errors.push('Column count does not match the header')
       const id = g('id')
-      if (!id) errors.push('Missing invoice number')
-      else if (invoices.some((i) => i.id === id) || seen.has(id)) errors.push('Duplicate invoice number')
-      seen.add(id)
+      if (!/^IMS-2026-\S+$/i.test(id)) errors.push('Invoice number must start with IMS-2026- and include a suffix')
+      if (invoices.some((i) => i.id.toLowerCase() === id.toLowerCase()) || seen.has(id.toLowerCase())) errors.push('Duplicate invoice number')
+      seen.add(id.toLowerCase())
       const cust = customers.find((c) => c.name.toLowerCase() === g('customer').toLowerCase())
       if (!cust) errors.push(`Unknown customer “${g('customer')}”`)
       const proj = projects.find((p) => p.name.toLowerCase() === g('project').toLowerCase())
       if (!proj) errors.push(`Unknown project “${g('project')}”`)
-      else if (cust && proj.customerId !== cust.id) warnings.push('Project is normally billed to a different customer')
+      else if (cust && proj.customerId !== cust.id) errors.push('Project does not belong to this customer')
       const date = g('date'), due = g('due')
       if (!validDate(date)) errors.push(`Invalid invoice date “${date}” (use YYYY-MM-DD)`)
       if (!validDate(due)) errors.push(`Invalid due date “${due}”`)
       else if (validDate(date) && due < date) errors.push('Due date is before invoice date')
       const num = (v: string) => (v.trim() === '' ? NaN : Number(v.replace(/[$,\s]/g, '')))
       const amount = num(g('amount'))
-      if (Number.isNaN(amount)) errors.push(`Amount “${g('amount')}” is not a number`)
+      if (!Number.isFinite(amount)) errors.push(`Amount “${g('amount')}” must be a finite number`)
       else if (amount < 0) errors.push('Amount cannot be negative')
       else if (amount === 0) errors.push('Amount must be greater than zero')
       const retRaw = g('retainage')
       const ret = retRaw.trim() === '' ? 0 : num(retRaw)
       if (retRaw.trim() === '' && map.retainage) warnings.push('Retainage blank, treated as $0')
-      if (Number.isNaN(ret)) errors.push(`Retainage “${retRaw}” is not a number`)
+      if (!Number.isFinite(ret)) errors.push(`Retainage “${retRaw}” must be a finite number`)
       else if (ret < 0) errors.push('Retainage cannot be negative')
       else if (amount > 0 && ret > amount) errors.push('Retainage exceeds the invoice amount')
       else if (ret > amount * 0.15) warnings.push('Retainage above 15% of invoice')
+      if ([amount, ret].some((n) => Number.isFinite(n) && Math.abs(n * 100 - Math.round(n * 100)) > 1e-6)) errors.push('Amounts must use no more than two decimal places')
       if (validDate(date) && date > TODAY) warnings.push('Invoice date is in the future')
       const ok = errors.length === 0
       const invoice: Invoice | null = ok ? {
@@ -115,8 +132,13 @@ function ImportFlow({ onClose }: { onClose: () => void }) {
       footer={<>
         {step > 0 && <Button onClick={() => setStep(step - 1)} className="mr-auto">Back</Button>}
         <Button onClick={onClose}>Cancel</Button>
-        {step === 1 && <Button variant="primary" disabled={missing.length > 0} onClick={() => setStep(2)}>Preview rows</Button>}
-        {step === 2 && <Button variant="primary" disabled={good.length === 0} onClick={() => { addInvoices(good.map((g) => g.invoice!), 'csv'); onClose() }}>Import {good.length} valid {good.length === 1 ? 'invoice' : 'invoices'}</Button>}
+        {step === 1 && <Button variant="primary" disabled={missing.length > 0 || parsed?.headerError || !parsed?.rows.length} onClick={() => setStep(2)}>Preview rows</Button>}
+        {step === 2 && <Button variant="primary" disabled={good.length === 0} onClick={() => {
+          if (addInvoices(good.map((g) => g.invoice!), 'csv') !== good.length) return
+          const rejected = results.filter((r) => !r.invoice)
+          setFile({ ...file, text: rejected.length ? csvText([parsed!.headers, ...rejected.map((r) => parsed!.rows[r.idx])]) : '' })
+          if (!rejected.length) onClose()
+        }}>Import {good.length} valid {good.length === 1 ? 'invoice' : 'invoices'}</Button>}
       </>}>
       <ol className="mb-5 flex items-center gap-2 text-[12.5px]">
         {steps.map((s, i) => (
@@ -147,6 +169,10 @@ function ImportFlow({ onClose }: { onClose: () => void }) {
       {step === 1 && parsed && (
         <div className="space-y-4">
           <p className="text-[13px] text-mute"><b className="text-ink">{file!.name}</b> · {parsed.rows.length} rows detected. Match each CollectFlow field to a column.</p>
+          {parsed.headerError && <p className="text-[12.5px] text-red-700">Headers must be present, unique and correctly quoted. Correct the CSV below.</p>}
+          <Field label="CSV source" hint="Unimported rows stay here after importing or closing. Correct them here, or upload a revised file.">
+            <textarea rows={5} className={inputCls} value={file.text} onChange={(e) => setFile({ ...file, text: e.target.value })} />
+          </Field>
           <div className="grid gap-3 sm:grid-cols-2">
             {FIELDS.map((f) => (
               <Field key={f.key} label={`${f.label}${f.req ? ' *' : ''}`}>
@@ -160,7 +186,7 @@ function ImportFlow({ onClose }: { onClose: () => void }) {
       {step === 2 && (
         <div className="space-y-4">
           <div className="grid grid-cols-3 gap-3 text-center">
-            {[['Rows', results.length, ''], ['Ready to import', good.length, 'text-emerald-700'], ['Skipped (errors)', results.length - good.length, results.length - good.length ? 'text-red-600' : '']].map(([l, v, c]) => (
+            {[['Rows', results.length, ''], ['Ready to import', good.length, 'text-emerald-700'], ['Needs correction', results.length - good.length, results.length - good.length ? 'text-red-600' : '']].map(([l, v, c]) => (
               <div key={l as string} className="rounded-lg border border-line p-3"><div className={cx('text-[20px] font-semibold tnum', c as string)}>{v}</div><div className="text-[12px] text-mute">{l}</div></div>
             ))}
           </div>
@@ -197,14 +223,13 @@ export function AddInvoiceModal() {
   const [f, setF] = useState({ id: '', customerId: 'c1', projectId: 'p1', date: TODAY, due: addDays(TODAY, 30), amount: '', ret: '' })
   if (!addOpen) return null
   const proj = projects.filter((p) => p.customerId === f.customerId)
-  const dup = invoices.some((i) => i.id === f.id)
-  const amt = Number(f.amount), ret = Number(f.ret) || 0
-  const err = !f.id.trim() ? 'Enter an invoice number' : dup ? 'Invoice number already exists' : !proj.length ? 'This customer has no project' : !(amt > 0) ? 'Enter an amount greater than zero' : ret > amt ? 'Retainage exceeds invoice amount' : !isValidISO(f.date) || !isValidISO(f.due) ? 'Enter valid dates' : f.due < f.date ? 'Due date precedes invoice date' : ''
+  const amt = Number(f.amount), ret = f.ret.trim() ? Number(f.ret) : 0
+  const invoice: Invoice = { id: f.id.trim(), customerId: f.customerId, projectId: f.projectId, date: f.date, due: f.due, terms: `Net ${daysBetween(f.date, f.due)}`, amount: amt, retainage: ret, retRelease: isValidISO(f.due) ? addDays(f.due, 90) : '', retState: 'Held', owner: 'Alex Morgan', payments: [], contacts: [] }
+  const err = validateInvoice(invoice, invoices, customers, projects)
   return (
     <Modal open onClose={() => setAddOpen(false)} title="Add invoice" sub="Create a single invoice manually" width="max-w-lg"
       footer={<><span className="mr-auto text-[12.5px] text-red-600">{err}</span><Button onClick={() => setAddOpen(false)}>Cancel</Button><Button variant="primary" disabled={!!err} onClick={() => {
-        const amount = amt
-        addInvoices([{ id: f.id.trim(), customerId: f.customerId, projectId: proj[0]?.id ?? f.projectId, date: f.date, due: f.due, terms: `Net ${daysBetween(f.date, f.due)}`, amount, retainage: ret, retRelease: addDays(f.due, 90), retState: 'Held', owner: 'Alex Morgan', payments: [], contacts: [] }], 'manual'); setAddOpen(false)
+        if (addInvoices([invoice], 'manual')) setAddOpen(false)
       }}>Create invoice</Button></>}>
       <div className="space-y-4">
         <Field label="Invoice number"><input className={inputCls} placeholder="IMS-2026-0453" value={f.id} onChange={(e) => setF({ ...f, id: e.target.value })} /></Field>

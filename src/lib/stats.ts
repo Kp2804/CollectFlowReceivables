@@ -1,10 +1,10 @@
 import type { Customer, Invoice } from '../data'
-import { TODAY, addDays, daysBetween } from './dates'
+import { TODAY, todayISO, addDays, addMonths, daysBetween } from './dates'
 import { bucketOf, dpd, heldRet, isDisputed, outstandingOf, paidOf, round2 } from './derive'
 import { lastMonths, monthKey, monthLabel } from './dates'
 
 /** Aggregate summary used by every page (overview, projects, customers, reports). */
-export function summarize(list: Invoice[], asOf?: string) {
+export function summarize(list: Invoice[], asOf = todayISO()) {
   const open = list.filter((i) => outstandingOf(i, asOf) > 0)
   const pastDue = open.filter((i) => dpd(i, asOf) > 0)
   const disputed = open.filter(isDisputed)
@@ -33,27 +33,30 @@ export function agingBuckets(list: Invoice[], asOf?: string) {
 }
 
 /** Past-due collectible balance split into mutually exclusive groups that add up to the total past due. */
-export function pastDueBreakdown(list: Invoice[]) {
+export function pastDueBreakdown(list: Invoice[], asOf = todayISO()) {
   const r = { unpaid: 0, partial: 0, disputed: 0, unpaidCount: 0, partialCount: 0, disputedCount: 0, total: 0, current: 0 }
   list.forEach((i) => {
-    const o = outstandingOf(i)
+    const o = outstandingOf(i, asOf)
     if (o <= 0) return
-    if (dpd(i) === 0) { r.current += o; return }
-    if (isDisputed(i)) { r.disputed += o; r.disputedCount++ } else if (paidOf(i) > 0) { r.partial += o; r.partialCount++ } else { r.unpaid += o; r.unpaidCount++ }
+    if (dpd(i, asOf) === 0) { r.current += o; return }
+    if (isDisputed(i) && i.dispute!.openedOn <= asOf) { r.disputed += o; r.disputedCount++ } else if (paidOf(i, asOf) > 0) { r.partial += o; r.partialCount++ } else { r.unpaid += o; r.unpaidCount++ }
   })
-  r.total = round2(r.unpaid + r.partial + r.disputed)
+  r.total = round2(round2(r.unpaid) + round2(r.partial) + round2(r.disputed))
   return { ...r, unpaid: round2(r.unpaid), partial: round2(r.partial), disputed: round2(r.disputed), current: round2(r.current) }
 }
 
 export const collectedBetween = (list: Invoice[], from: string, to: string) =>
-  round2(list.reduce((s, i) => s + i.payments.filter((p) => p.date >= from && p.date <= to).reduce((a, p) => a + p.amount, 0), 0))
+  round2(list.filter((i) => i.date <= to).reduce((s, i) => s + i.payments.filter((p) => p.date >= i.date && p.date >= from && p.date <= to).reduce((a, p) => a + p.amount, 0), 0))
 
 /** Real monthly billed/collected totals from invoice and payment records. */
-export function monthlySeries(list: Invoice[], n = 6) {
-  return lastMonths(TODAY, n).map((k) => ({
+export function monthlySeries(list: Invoice[], n = 6, from?: string, to = todayISO()) {
+  const first = from === '0001-01-01' ? [...list.map((i) => i.date), ...list.flatMap((i) => i.payments.map((p) => p.date))].filter((d) => d <= to).sort()[0] ?? to : from
+  const keys = first ? [] as string[] : lastMonths(to, n)
+  if (first) for (let k = monthKey(first); k <= monthKey(to); k = addMonths(k, 1)) keys.push(k)
+  return keys.map((k) => ({
     key: k, label: monthLabel(k),
-    collected: round2(list.reduce((s, i) => s + i.payments.filter((p) => monthKey(p.date) === k).reduce((a, p) => a + p.amount, 0), 0)),
-    billed: round2(list.filter((i) => monthKey(i.date) === k).reduce((s, i) => s + i.amount, 0)),
+    collected: collectedBetween(list, first && first > k + '-01' ? first : k + '-01', to < addDays(addMonths(k, 1) + '-01', -1) ? to : addDays(addMonths(k, 1) + '-01', -1)),
+    billed: round2(list.filter((i) => monthKey(i.date) === k && (!first || i.date >= first) && i.date <= to).reduce((s, i) => s + i.amount, 0)),
   }))
 }
 
@@ -79,12 +82,12 @@ export function behaviour(c: Customer, all: Invoice[]) {
 }
 
 /** Share of logged contacts followed by a payment within 14 days. */
-export function followupEffectiveness(list: Invoice[], from = '0000-01-01') {
+export function followupEffectiveness(list: Invoice[], from = '0001-01-01', to = todayISO()) {
   const by: Record<string, { contacts: number; paid: number }> = {}
-  list.forEach((i) => i.contacts.filter((c) => c.date >= from && c.date <= addDays(TODAY, 0)).forEach((c) => {
+  list.forEach((i) => i.contacts.filter((c) => c.date >= i.date && c.date >= from && c.date <= to).forEach((c) => {
     const e = (by[c.type] ??= { contacts: 0, paid: 0 })
     e.contacts++
-    if (i.payments.some((p) => p.date >= c.date && p.date <= addDays(c.date, 14))) e.paid++
+    if (i.payments.some((p) => p.date >= c.date && p.date <= addDays(c.date, 14) && p.date <= to)) e.paid++
   }))
   return by
 }

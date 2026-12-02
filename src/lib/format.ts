@@ -1,4 +1,4 @@
-import { TODAY, daysBetween, addDays } from './dates'
+import { TODAY, todayISO, daysBetween, addDays } from './dates'
 export { TODAY, daysBetween, addDays }
 const dd = (s: string) => new Date(s + 'T00:00:00Z')
 export const usd = (n: number, opts: { compact?: boolean; cents?: boolean } = {}) => {
@@ -10,7 +10,7 @@ export const fmtDate = (s?: string) => (s ? dd(s).toLocaleDateString('en-US', { 
 export const shortDate = (s?: string) => (s ? dd(s).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }) : '—')
 export const longMD = (s: string) => dd(s).toLocaleDateString('en-US', { month: 'long', day: 'numeric', timeZone: 'UTC' })
 export const relDay = (s: string) => {
-  const n = daysBetween(s, TODAY)
+  const n = daysBetween(s, todayISO())
   return n === 0 ? 'Today' : n === 1 ? 'Yesterday' : n === -1 ? 'Tomorrow' : n > 0 ? `${n} days ago` : `In ${-n} days`
 }
 export const cx = (...a: (string | false | null | undefined)[]) => a.filter(Boolean).join(' ')

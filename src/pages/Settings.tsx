@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { Database, Building2, Users, Bell, FileText, Globe, Plug, CreditCard, Upload, Plus } from 'lucide-react'
-import { useApp } from '../store'
+import { useApp, useDemoSetting } from '../store'
 import { DRAFT_TYPES } from '../lib/drafts'
 import { Avatar, Badge, Button, Card, CardHeader, Field, Modal, Progress, Select, TableWrap, Td, Th, inputCls } from '../components/ui'
 import { PageHeader } from '../components/PageHeader'
@@ -38,7 +38,7 @@ function Toggle({ on, onChange }: { on: boolean; onChange: (b: boolean) => void 
 
 function Company() {
   const { toast } = useApp()
-  const [f, setF] = useState({ name: 'Ironline Mechanical Services', trade: 'HVAC, Plumbing & Electrical', ein: '**-***4821', addr: '4200 Foundry Road, Suite 110', city: 'Chicago, IL 60609', phone: '(312) 555-0100', email: 'ar@ironlinemech.example', net: '30' })
+  const [f, setF] = useDemoSetting('company', { name: 'Ironline Mechanical Services', trade: 'HVAC, Plumbing & Electrical', ein: '**-***4821', addr: '4200 Foundry Road, Suite 110', city: 'Chicago, IL 60609', phone: '(312) 555-0100', email: 'ar@ironlinemech.example', net: '30' })
   const set = (k: string) => (e: any) => setF({ ...f, [k]: e.target.value })
   return (
     <Card>
@@ -61,7 +61,7 @@ function Company() {
 
 function Team() {
   const { toast } = useApp()
-  const [team, setTeam] = useState([{ n: 'Alex Morgan', e: 'alex@ironlinemech.example', r: 'Owner' }, { n: 'Jordan Lee', e: 'jordan@ironlinemech.example', r: 'AR Specialist' }, { n: 'Sam Okafor', e: 'sam@ironlinemech.example', r: 'Project Manager' }])
+  const [team, setTeam] = useDemoSetting('team', [{ n: 'Alex Morgan', e: 'alex@ironlinemech.example', r: 'Owner' }, { n: 'Jordan Lee', e: 'jordan@ironlinemech.example', r: 'AR Specialist' }, { n: 'Sam Okafor', e: 'sam@ironlinemech.example', r: 'Project Manager' }])
   const [inv, setInv] = useState(false), [email, setEmail] = useState(''), [role, setRole] = useState('AR Specialist')
   return (
     <Card pad={false}>
@@ -82,7 +82,7 @@ function Team() {
 function Notifs() {
   const { toast } = useApp()
   const items = [['Daily digest of follow-ups due', 'Every weekday at 7:00 AM', true], ['Payment received', 'When a payment is recorded', true], ['Broken payment promise', 'When a promised date passes unpaid', true], ['Retainage approaching release', '45 days before expected release', true], ['Dispute status changes', 'Opened, updated or resolved', false], ['Weekly receivables summary', 'Mondays at 8:00 AM', false]] as const
-  const [s, setS] = useState(items.map((i) => i[2] as boolean))
+  const [s, setS] = useDemoSetting('notificationPreferences', items.map((i) => i[2] as boolean))
   return (
     <Card>
       <CardHeader title="Notification preferences" sub="Choose what CollectFlow tells you about. Delivery is simulated in the demo." />
@@ -93,7 +93,7 @@ function Notifs() {
 
 function Templates() {
   const { toast } = useApp()
-  const [t, setT] = useState<Record<string, string>>(Object.fromEntries(DRAFT_TYPES.map((d) => [d.value, `Tone: ${d.hint}.\nAlways include customer name, invoice reference, outstanding amount and due date. Never mention legal action or fees.`])))
+  const [t, setT] = useDemoSetting<Record<string, string>>('templates', Object.fromEntries(DRAFT_TYPES.map((d) => [d.value, `Tone: ${d.hint}.\nAlways include customer name, invoice reference, outstanding amount and due date. Never mention legal action or fees.`])))
   const [sel, setSel] = useState(DRAFT_TYPES[0].value as string)
   return (
     <Card>
@@ -107,7 +107,7 @@ function Templates() {
 
 function Regional() {
   const { toast } = useApp()
-  const [c, setC] = useState('USD'), [d, setD] = useState('MM/DD/YYYY'), [tz, setTz] = useState('America/Chicago'), [fy, setFy] = useState('January')
+  const [c, setC] = useDemoSetting('currency', 'USD'), [d, setD] = useDemoSetting('dateFormat', 'MM/DD/YYYY'), [tz, setTz] = useDemoSetting('timezone', 'America/Chicago'), [fy, setFy] = useDemoSetting('fiscalYear', 'January')
   const opt = (a: string[]) => a.map((x) => ({ value: x, label: x }))
   return (
     <Card>
@@ -125,7 +125,7 @@ function Regional() {
 
 function Integrations() {
   const { toast, setImportOpen } = useApp()
-  const [notify, setNotify] = useState<Record<string, boolean>>({})
+  const [notify, setNotify] = useDemoSetting<Record<string, boolean>>('integrationInterest', { 'QuickBooks Online': false, Xero: false })
   const L = (n: string, d: string, c: string) => (
     <li key={n} className="flex items-center gap-4 py-4"><span className={cx('flex size-10 items-center justify-center rounded-lg text-[13px] font-bold text-white', c)}>{n.slice(0, 2)}</span>
       <div className="flex-1"><div className="flex items-center gap-2 text-[14px] font-semibold">{n}<Badge tone="amber" dot={false}>Coming soon</Badge></div><div className="text-[12.5px] text-mute">{d}</div></div>
@@ -172,7 +172,7 @@ function DemoData() {
   return (
     <Card>
       <CardHeader title="Demo data" sub="CollectFlow is a prototype. Everything here is fictional and stored only in this browser." action={<Badge tone="amber" dot={false}>DEMO</Badge>} />
-      <p className="text-[13.5px] leading-relaxed text-ink2">Payments, follow-ups, notes, retainage changes and imported invoices persist in local browser storage so they survive a refresh. Resetting removes those changes and restores the original fictional dataset. No backend, accounting system or email service is involved.</p>
+      <p className="text-[13.5px] leading-relaxed text-ink2">Payments, follow-ups, activity, notes, promises, disputes, owners, retainage changes, imported invoices, notification read state, settings and milestone edits persist in local browser storage so they survive a refresh. Resetting removes those changes and restores the original fictional dataset. No backend, accounting system or email service is involved.</p>
       <div className="mt-5"><Button variant="danger" onClick={() => setAsk(true)}>Reset demo data</Button></div>
       <Modal open={ask} onClose={() => setAsk(false)} title="Reset demo data?" width="max-w-sm" footer={<><Button onClick={() => setAsk(false)}>Cancel</Button><Button variant="primary" onClick={() => { setAsk(false); resetDemo() }}>Reset</Button></>}>
         <p className="text-[13.5px] text-ink2">All changes you made in this browser will be discarded.</p>

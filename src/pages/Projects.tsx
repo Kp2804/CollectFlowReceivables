@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { ArrowLeft, Mail, Phone, MapPin, CalendarDays, HardHat } from 'lucide-react'
-import { useApp } from '../store'
+import { useApp, useDemoSetting } from '../store'
 import { behaviour, summarize } from '../lib/stats'
 import { dpd, retStatusOf } from '../lib/derive'
 import { Badge, Button, Card, CardHeader, Empty, KV, Progress, SearchInput, Segmented, TableWrap, Td, Th } from '../components/ui'
@@ -65,7 +65,7 @@ function ProjectDetail({ id }: { id: string }) {
   const s = summarize(list)
   const pays = list.flatMap((i) => i.payments.map((x) => ({ ...x, inv: i.id }))).sort((a, b) => b.date.localeCompare(a.date))
   const retList = list.filter((i) => i.retainage > 0)
-  const [ms, setMs] = useState(p.milestones.map((m) => m.done))
+  const [ms, setMs] = useDemoSetting(`milestones:${id}`, p.milestones.map((m) => m.done))
   return (
     <div>
       <button onClick={() => nav('projects')} className="mb-3 inline-flex items-center gap-1.5 text-[13px] font-medium text-mute hover:text-ink"><ArrowLeft size={15} />All projects</button>

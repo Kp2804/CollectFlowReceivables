@@ -77,7 +77,7 @@ export const seedInvoices: Invoice[] = [
   inv('0392', 'c3', 'p3', D(-82), D(-52), 'Net 30', 30000, 1500, D(77), { pays: [P(R(-41), 10000, 'ACH', 'ACH-86402')], dispute: { reason: 'Customer questions percent complete billed for rooftop unit commissioning; supporting field reports requested.', openedOn: D(-35), status: 'Under review', owner: 'Jordan Lee', amountDisputed: 18500 }, contacts: [C(R(-35), 'Email', 'Marcus raised a question on percent complete; sent field reports.', 'Jordan Lee', 'Dispute raised'), C(R(-6), 'Call', 'Walked Marcus through commissioning documentation; awaiting his review.', 'Jordan Lee', 'Under review')] }),
   inv('0397', 'c4', 'p4', D(-67), D(-37), 'Net 30', 6800, 0, D(-37), { contacts: [C(R(-33), 'Email', 'Sent invoice reminder to AP contact.', 'Jordan Lee')] }),
   inv('0359', 'c1', 'p1', D(-102), D(-72), 'Net 30', 52000, 5200, D(24), { pays: [P(R(-45), 12000, 'ACH', 'ACH-85877')], promise: { date: D(11), amount: 15000, note: `Daniel expects the next draw funding on ${MD(11)}.`, status: 'Pending' }, contacts: [C(R(-55), 'Email', 'Overdue reminder; asked for expected payment date.', 'Jordan Lee'), C(R(-3), 'Call', `Daniel confirmed partial payment of $15,000 expected ${MD(11)}.`, 'Jordan Lee', 'Promise to pay')] }),
-  inv('0348', 'c5', 'p5', D(-110), D(-80), 'Net 30', 28000, 1400, D(75), { promise: { date: D(0), amount: 26600, note: 'Tom indicated the payment batch posts today.', status: 'Pending' }, contacts: [C(R(-59), 'Email', 'Overdue reminder sent.', 'Jordan Lee'), C(R(-39), 'Call', 'Voicemail left with Tom Brennan.', 'Jordan Lee', 'No answer'), C(R(-20), 'Call', 'Tom promised payment in mid-June.', 'Jordan Lee', 'Promise to pay')] }),
+  inv('0348', 'c5', 'p5', D(-110), D(-80), 'Net 30', 28000, 1400, D(75), { promise: { date: D(0), amount: 26600, note: 'Tom indicated the payment batch posts today.', status: 'Pending' }, contacts: [C(R(-59), 'Email', 'Overdue reminder sent.', 'Jordan Lee'), C(R(-39), 'Call', 'Voicemail left with Tom Brennan.', 'Jordan Lee', 'No answer'), C(R(-20), 'Call', `Tom promised payment by ${MD(0)}.`, 'Jordan Lee', 'Promise to pay')] }),
   inv('0301', 'c2', 'p2', D(-146), D(-116), 'Net 30', 24000, 0, D(-116), { owner: 'Alex Morgan', dispute: { reason: 'Customer states change order CO-07 (ductwork reroute) was not approved in writing; documentation requested.', openedOn: D(-94), status: 'Open', owner: 'Alex Morgan', amountDisputed: 24000 }, contacts: [C(R(-94), 'Email', 'Priya disputed CO-07 approval; sent signed field directive.', 'Alex Morgan', 'Dispute raised'), C(R(-45), 'Call', 'Priya still reviewing CO-07 with the owner.', 'Alex Morgan', 'Under review')] }),
   inv('0314', 'c4', 'p4', D(-137), D(-107), 'Net 30', 15300, 0, D(-107), { promise: { date: D(-10), amount: 15300, note: `Promised payment by ${MD(-10)}; not received.`, status: 'Broken' }, contacts: [C(R(-68), 'Email', 'Overdue notice sent.', 'Jordan Lee'), C(R(-25), 'Call', `Elena promised payment by ${MD(-10)}.`, 'Jordan Lee', 'Promise to pay')] }),
   inv('0284', 'c1', 'p1', D(-124), D(-94), 'Net 30', 120000, 12000, D(16), { pays: [P(R(-73), 108000, 'ACH', 'ACH-83120')], contacts: [C(R(-14), 'Email', 'Asked Daniel to confirm retainage release timing.', 'Alex Morgan', 'Awaiting reply')] }),
@@ -107,7 +107,7 @@ export const seedFollowups: Followup[] = [
   { id: 'f5', invoiceId: 'IMS-2026-0431', due: D(2), status: 'open', channel: 'Email', action: `Friendly reminder before ${MD(4)} due date` },
   { id: 'f6', invoiceId: 'IMS-2026-0419', due: D(4), status: 'open', channel: 'Call', action: `Confirm payment promise for the ${MD(4)} check run` },
   { id: 'f7', invoiceId: 'IMS-2026-0359', due: D(11), status: 'open', channel: 'Email', action: `Confirm $15,000 partial payment expected ${MD(11)}` },
-  { id: 'f8', invoiceId: 'IMS-2026-0436', due: D(14), status: 'open', channel: 'Email', action: 'Payment status enquiry before July 5 due date' },
+  { id: 'f8', invoiceId: 'IMS-2026-0436', due: D(14), status: 'open', channel: 'Email', action: `Payment status enquiry before ${MD(19)} due date` },
   { id: 'f9', invoiceId: 'IMS-2026-0417', due: D(-4), status: 'open', channel: 'Email', action: 'Send overdue reminder with CO-03 backup attached' },
   { id: 'f10', invoiceId: 'IMS-2026-0397', due: D(-7), status: 'open', channel: 'Email', action: 'Overdue reminder; ask for expected payment date' },
   { id: 'f11', invoiceId: 'IMS-2026-0301', due: D(-11), status: 'open', channel: 'Call', action: 'Clarify CO-07 dispute and agree next steps' },
@@ -121,12 +121,12 @@ export const seedFollowups: Followup[] = [
 
 export const seedNotes: Record<string, Note[]> = {
   'inv:IMS-2026-0392': [{ id: 'n1', by: 'Jordan Lee', date: D(-6), text: 'Marcus wants superintendent sign-off on percent complete. Sam to send the daily field reports for the commissioning week.' }],
-  'inv:IMS-2026-0301': [{ id: 'n2', by: 'Alex Morgan', date: D(-45), text: 'Signed field directive from the original install supports CO-07. Escalate to Northstar PM if no movement by end of June.' }],
+  'inv:IMS-2026-0301': [{ id: 'n2', by: 'Alex Morgan', date: D(-45), text: `Signed field directive from the original install supports CO-07. Escalate to Northstar PM if no movement by ${MD(7)}.` }],
   'inv:IMS-2026-0384': [{ id: 'n3', by: 'Alex Morgan', date: D(-17), text: 'Northstar paying subs only after owner draw. Keep weekly cadence.' }],
   'cus:c4': [{ id: 'n4', by: 'Alex Morgan', date: D(-10), text: 'Two broken promises this quarter. Consider requiring joint-check or shorter terms on next award.' }],
   'cus:c2': [{ id: 'n5', by: 'Jordan Lee', date: D(-27), text: 'Priya is responsive; delays driven by owner funding cycle at Northpoint.' }],
-  'prj:p4': [{ id: 'n6', by: 'Jordan Lee', date: D(-13), text: 'Project closed out in April. Punch list signed; remaining items are collection only.' }],
-  'prj:p1': [{ id: 'n7', by: 'Sam Okafor', date: D(-11), text: 'Level 3 rough-in ahead of schedule; next pay app targeted for early July.' }],
+  'prj:p4': [{ id: 'n6', by: 'Jordan Lee', date: D(-13), text: `Project closed out ${MD(-35)}. Punch list signed; remaining items are collection only.` }],
+  'prj:p1': [{ id: 'n7', by: 'Sam Okafor', date: D(-11), text: `Level 3 rough-in ahead of schedule; next pay app targeted for ${MD(17)}.` }],
 }
 
 export const seedActivity: Activity[] = [
