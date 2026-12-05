@@ -91,7 +91,7 @@ function ImportFlow({ onClose }: { onClose: () => void }) {
       if (parsed.errors[idx + 1]) errors.push(parsed.errors[idx + 1])
       if (r.length !== parsed.headers.length) errors.push('Column count does not match the header')
       const id = g('id')
-      if (!/^IMS-2026-\S+$/i.test(id)) errors.push('Invoice number must start with IMS-2026- and include a suffix')
+      if (!/^IMS-\d{4}-\S+$/i.test(id)) errors.push('Invoice number must use the format IMS-YYYY-number')
       if (invoices.some((i) => i.id.toLowerCase() === id.toLowerCase()) || seen.has(id.toLowerCase())) errors.push('Duplicate invoice number')
       seen.add(id.toLowerCase())
       const cust = customers.find((c) => c.name.toLowerCase() === g('customer').toLowerCase())
@@ -232,7 +232,7 @@ export function AddInvoiceModal() {
         if (addInvoices([invoice], 'manual')) setAddOpen(false)
       }}>Create invoice</Button></>}>
       <div className="space-y-4">
-        <Field label="Invoice number"><input className={inputCls} placeholder="IMS-2026-0453" value={f.id} onChange={(e) => setF({ ...f, id: e.target.value })} /></Field>
+        <Field label="Invoice number"><input className={inputCls} placeholder="IMS-2027-0001" value={f.id} onChange={(e) => setF({ ...f, id: e.target.value })} /></Field>
         <div className="grid grid-cols-2 gap-3">
           <Field label="Customer"><select className={inputCls} value={f.customerId} onChange={(e) => setF({ ...f, customerId: e.target.value, projectId: projects.find((p) => p.customerId === e.target.value)?.id ?? '' })}>{customers.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>
           <Field label="Project"><select className={inputCls} value={f.projectId} onChange={(e) => setF({ ...f, projectId: e.target.value })}>{proj.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></Field>

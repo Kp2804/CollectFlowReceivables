@@ -99,7 +99,7 @@ export const validateRetainageRelease = (i: Invoice, date = todayISO()) => {
 
 /** Shared creation/import boundary. The caller must not silently discard rejected rows. */
 export function validateInvoice(i: Invoice, existing: Invoice[], customers: { id: string }[], projects: { id: string; customerId: string }[]) {
-  if (!/^IMS-2026-\S+$/i.test(i.id)) return 'Invoice number must start with IMS-2026- and include a suffix.'
+  if (!/^IMS-\d{4}-\S+$/i.test(i.id)) return 'Invoice number must use the format IMS-YYYY-number.'
   if (existing.some((x) => x.id.toLowerCase() === i.id.toLowerCase())) return 'Duplicate invoice number.'
   if (!customers.some((c) => c.id === i.customerId)) return 'Unknown customer.'
   const project = projects.find((p) => p.id === i.projectId)
