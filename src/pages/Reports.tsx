@@ -45,9 +45,9 @@ export default function Reports() {
     title = 'Project-wise outstanding balances'; sub = 'Outstanding (navy) with past-due portion (red)'
     const ps = projects.filter((p) => proj === 'all' || p.id === proj)
     const data = ps.map((p) => ({ p, s: summarize(fi.filter((i) => i.projectId === p.id)) }))
-    chart = <HBars rows={data.map(({ p, s }) => ({ label: p.name, sub: p.number, value: s.outstanding, value2: s.overdueAmt }))} />
+    chart = <HBars rows={data.map(({ p, s }) => ({ label: p.name, sub: p.number, value: s.outstanding, value2: s.pastDueAmt }))} />
     head = ['Project', 'Invoiced', 'Collected', 'Outstanding', 'Past due', 'Retainage']
-    rows = data.map(({ p, s }) => [p.name, s.invoiced, s.collected, s.outstanding, s.overdueAmt, s.retainage])
+    rows = data.map(({ p, s }) => [p.name, s.invoiced, s.collected, s.outstanding, s.pastDueAmt, s.retainage])
   } else if (tab === 'retainage') {
     title = 'Retainage report'; sub = 'Retainage by release status and project'
     const rl = fi.filter((i) => i.retainage > 0 && i.retState !== 'Released')

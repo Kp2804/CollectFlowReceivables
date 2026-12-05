@@ -16,7 +16,6 @@ export function summarize(list: Invoice[], asOf = todayISO()) {
     outstanding: sum(open, (i) => outstandingOf(i, asOf)),
     retainage: sum(list, (i) => heldRet(i, asOf)),
     pastDueAmt: sum(pastDue, (i) => outstandingOf(i, asOf)),
-    overdueAmt: sum(pastDue, (i) => outstandingOf(i, asOf)), // alias: total past-due collectible balance
     overdueCount: pastDue.length,
     openCount: open.length,
     partialCount: partial.length,

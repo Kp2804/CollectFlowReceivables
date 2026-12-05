@@ -25,7 +25,7 @@ function ProjectList() {
     <div>
       <PageHeader title="Projects" sub="Receivables by job: what’s been billed, collected, held and still owed." />
       <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-5">
-        {[['Active projects', projects.filter((p) => p.status === 'Active').length + ''], ['Total invoiced', usd(tot.invoiced)], ['Outstanding', usd(tot.outstanding)], ['Past due', usd(tot.overdueAmt)], ['Retainage held', usd(tot.retainage)]].map(([l, v]) => (
+        {[['Active projects', projects.filter((p) => p.status === 'Active').length + ''], ['Total invoiced', usd(tot.invoiced)], ['Outstanding', usd(tot.outstanding)], ['Past due', usd(tot.pastDueAmt)], ['Retainage held', usd(tot.retainage)]].map(([l, v]) => (
           <Card key={l} className="!p-4"><div className="text-[12.5px] text-mute">{l}</div><div className="mt-1 text-[22px] font-semibold tracking-tight tnum">{v}</div></Card>
         ))}
       </div>
@@ -46,7 +46,7 @@ function ProjectList() {
                 <Td right className="text-emerald-700">{usd(s.collected)}</Td>
                 <Td right className="font-semibold">{usd(s.outstanding)}</Td>
                 <Td right>{usd(s.retainage)}</Td>
-                <Td right>{s.overdueCount ? <span className="font-semibold text-red-600">{usd(s.overdueAmt)}<span className="ml-1 text-[12px] font-normal">({s.overdueCount})</span></span> : <span className="text-mute">—</span>}</Td><Td right>{s.openCount}</Td>
+                <Td right>{s.overdueCount ? <span className="font-semibold text-red-600">{usd(s.pastDueAmt)}<span className="ml-1 text-[12px] font-normal">({s.overdueCount})</span></span> : <span className="text-mute">—</span>}</Td><Td right>{s.openCount}</Td>
                 <Td><div className="flex gap-1.5"><Badge tone={p.status === 'Active' ? 'green' : 'slate'}>{p.status}</Badge>{s.overdueCount > 0 && <Badge tone="red" dot={false}>Overdue</Badge>}</div></Td>
               </tr>
             ))}
@@ -72,7 +72,7 @@ function ProjectDetail({ id }: { id: string }) {
       <PageHeader title={<span className="flex flex-wrap items-center gap-3">{p.name}<Badge tone={p.status === 'Active' ? 'green' : 'slate'}>{p.status}</Badge>{s.overdueCount > 0 && <Badge tone="red">{s.overdueCount} overdue</Badge>}</span>} sub={`${p.number} · ${c.name}`}
         actions={<Button onClick={() => { const t = list.filter((i) => dpd(i) > 0).sort((a, b) => dpd(b) - dpd(a))[0]; t ? setDraft({ invoiceId: t.id }) : toast('No overdue invoices to draft for', 'info') }}>Draft overdue reminder</Button>} />
       <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-5">
-        {[['Project value', usd(p.value), ''], ['Total invoiced', usd(s.invoiced), `${Math.round((s.invoiced / p.value) * 100)}% of value`], ['Collected', usd(s.collected), `${Math.round((s.collected / s.invoiced) * 100)}% of invoiced`], ['Outstanding', usd(s.outstanding), `${usd(s.overdueAmt)} past due`], ['Retainage held', usd(s.retainage), `${retList.length} invoices`]].map(([l, v, sub]) => (
+        {[['Project value', usd(p.value), ''], ['Total invoiced', usd(s.invoiced), `${Math.round((s.invoiced / p.value) * 100)}% of value`], ['Collected', usd(s.collected), `${Math.round((s.collected / s.invoiced) * 100)}% of invoiced`], ['Outstanding', usd(s.outstanding), `${usd(s.pastDueAmt)} past due`], ['Retainage held', usd(s.retainage), `${retList.length} invoices`]].map(([l, v, sub]) => (
           <Card key={l} className="!p-4"><div className="text-[12.5px] text-mute">{l}</div><div className="mt-1 text-[21px] font-semibold tracking-tight tnum">{v}</div><div className="text-[12px] text-mute">{sub || ' '}</div></Card>
         ))}
       </div>

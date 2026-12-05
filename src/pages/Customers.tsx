@@ -44,7 +44,7 @@ function CustomerList() {
                 <Td><div className="font-semibold">{c.name}</div><div className="text-[12px] text-mute">{c.city}</div></Td>
                 <Td>{c.contact}</Td><Td className="text-ink2">{c.email}</Td><Td className="text-ink2">{c.phone}</Td>
                 <Td right className="font-semibold">{usd(s.outstanding)}</Td>
-                <Td right className={s.overdueAmt ? 'font-medium text-red-600' : 'text-mute'}>{usd(s.overdueAmt)}</Td>
+                <Td right className={s.pastDueAmt ? 'font-medium text-red-600' : 'text-mute'}>{usd(s.pastDueAmt)}</Td>
                 <Td right>{b.avgDelay === null ? '—' : `${b.avgDelay} days`}</Td><Td right>{s.openCount}</Td><Td><Reliability r={b.reliability} /></Td>
               </tr>
             ))}
@@ -73,7 +73,7 @@ function CustomerDetail({ id }: { id: string }) {
       <PageHeader title={<span className="flex flex-wrap items-center gap-3">{c.name}<Badge tone={relTone[b.reliability]}>{b.reliability}</Badge></span>} sub={<span className="flex flex-wrap items-center gap-x-4 gap-y-1"><span>{c.contact}</span><a href={`mailto:${c.email}`} className="inline-flex items-center gap-1 hover:underline"><Mail size={13} />{c.email}</a><span className="inline-flex items-center gap-1"><Phone size={13} />{c.phone}</span><span className="inline-flex items-center gap-1"><MapPin size={13} />{c.city}</span></span>}
         actions={<Button variant="primary" onClick={() => (worst ? setDraft({ invoiceId: worst.id }) : toast('No overdue invoices for this customer', 'info'))}>Draft follow-up</Button>} />
       <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-5">
-        {[['Total outstanding', usd(s.outstanding), ''], ['Past-due balance', usd(s.overdueAmt), 'text-red-600'], ['Avg. days to pay', b.avgDaysToPay === null ? 'No data' : `${b.avgDaysToPay} days`, ''], ['Invoices paid late', b.pctLate === null ? 'No data' : `${b.pctLate}%`, (b.pctLate ?? 0) > 50 ? 'text-red-600' : ''], ['Avg. payment delay', b.avgDelay === null ? 'No data' : `${b.avgDelay} days`, '']].map(([l, v, cl]) => (
+        {[['Total outstanding', usd(s.outstanding), ''], ['Past-due balance', usd(s.pastDueAmt), 'text-red-600'], ['Avg. days to pay', b.avgDaysToPay === null ? 'No data' : `${b.avgDaysToPay} days`, ''], ['Invoices paid late', b.pctLate === null ? 'No data' : `${b.pctLate}%`, (b.pctLate ?? 0) > 50 ? 'text-red-600' : ''], ['Avg. payment delay', b.avgDelay === null ? 'No data' : `${b.avgDelay} days`, '']].map(([l, v, cl]) => (
           <Card key={l} className="!p-4"><div className="text-[12.5px] text-mute">{l}</div><div className={cx('mt-1 text-[21px] font-semibold tracking-tight tnum', cl)}>{v}</div></Card>
         ))}
       </div>
@@ -81,7 +81,7 @@ function CustomerDetail({ id }: { id: string }) {
         <Card>
           <CardHeader title="Financial overview" />
           <dl className="space-y-3">
-            <KV k="Customer since" v={fmtDate(c.since)} /><KV k="Total invoiced" v={usd(s.invoiced)} /><KV k="Total collected" v={usd(s.collected)} /><KV k="Past-due balance" v={usd(s.overdueAmt)} /><KV k="Open / partially paid / disputed" v={`${s.openCount} / ${s.partialCount} / ${s.disputedCount}`} /><KV k="Retainage held by customer" v={usd(s.retainage)} />
+            <KV k="Customer since" v={fmtDate(c.since)} /><KV k="Total invoiced" v={usd(s.invoiced)} /><KV k="Total collected" v={usd(s.collected)} /><KV k="Past-due balance" v={usd(s.pastDueAmt)} /><KV k="Open / partially paid / disputed" v={`${s.openCount} / ${s.partialCount} / ${s.disputedCount}`} /><KV k="Retainage held by customer" v={usd(s.retainage)} />
             <div><dt className="mb-1 text-[12px] text-mute">Reliability</dt><dd><Reliability r={b.reliability} /></dd><dd className="mt-1 text-[11.5px] text-mute">Based on {b.paidCount} paid invoice{b.paidCount === 1 ? '' : 's'}</dd></div>
           </dl>
         </Card>
