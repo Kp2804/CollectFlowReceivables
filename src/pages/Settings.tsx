@@ -137,7 +137,7 @@ function Integrations() {
       <ul className="divide-y divide-line">
         {L('QuickBooks Online', 'Sync invoices and payments automatically.', 'bg-emerald-600')}
         {L('Xero', 'Import receivables and reconcile payments.', 'bg-sky-600')}
-        <li className="flex items-center gap-4 py-4"><span className="flex size-10 items-center justify-center rounded-lg bg-slate-700 text-[13px] font-bold text-white">CSV</span><div className="flex-1"><div className="text-[14px] font-semibold">CSV import</div><div className="text-[12.5px] text-mute">Available now. Upload invoices from any accounting export.</div></div><Button size="sm" onClick={() => setImportOpen(true)}>Import invoices</Button></li>
+        <li className="flex items-center gap-4 py-4"><span className="flex size-10 items-center justify-center rounded-lg bg-slate-700 text-[13px] font-bold text-white">CSV</span><div className="flex-1"><div className="text-[14px] font-semibold">CSV import</div><div className="text-[12.5px] text-mute">Available now. Map a CSV with invoice, customer, project, date, due date and amount fields. Imports stay in this browser demo.</div></div><Button size="sm" onClick={() => setImportOpen(true)}>Import invoices</Button></li>
       </ul>
     </Card>
   )
