@@ -69,9 +69,16 @@ export function ImportModal() {
 function ImportFlow({ onClose }: { onClose: () => void }) {
   const { invoices, customers, projects, addInvoices } = useApp()
   const [file, setFile] = useDemoSetting('csvDraft', { name: '', text: '' })
+  const [fileError, setFileError] = useState('')
   const [step, setStep] = useState(file.text ? 1 : 0)
   const [map, setMap] = useDemoSetting<Record<FKey, string>>('csvMapping', { id: '', customer: '', project: '', date: '', due: '', amount: '', retainage: '' })
   const parsed = useMemo(() => (file.text ? parseCSV(file.text) : null), [file.text])
+
+  const loadFile = (f: File) => {
+    if (f.size > 5 * 1024 * 1024) { setFileError('This file is larger than 5 MB. Choose a smaller CSV file.'); return }
+    setFileError('')
+    f.text().then((t) => load(f.name, t)).catch(() => setFileError('The file could not be read. Please choose another CSV file.'))
+  }
 
   const load = (name: string, text: string) => {
     const p = parseCSV(text)
@@ -147,12 +154,13 @@ function ImportFlow({ onClose }: { onClose: () => void }) {
       </ol>
       {step === 0 && (
         <div className="space-y-5">
-          <label onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); const f = e.dataTransfer.files[0]; f && f.text().then((t) => load(f.name, t)) }} className="flex cursor-pointer flex-col items-center rounded-xl border-2 border-dashed border-line bg-slate-50/60 px-6 py-10 text-center hover:border-slate-300">
+          <label onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); const f = e.dataTransfer.files[0]; f && loadFile(f) }} className="flex cursor-pointer flex-col items-center rounded-xl border-2 border-dashed border-line bg-slate-50/60 px-6 py-10 text-center hover:border-slate-300">
             <Upload size={22} className="text-mute" />
             <span className="mt-3 text-[14px] font-medium">Drop a CSV file here, or click to browse</span>
             <span className="mt-1 text-[12.5px] text-mute">.csv up to 5 MB · parsed locally</span>
-            <input type="file" accept=".csv,text/csv" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; f && f.text().then((t) => load(f.name, t)) }} />
+            <input type="file" accept=".csv,text/csv" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; f && loadFile(f); e.currentTarget.value = '' }} />
           </label>
+          {fileError && <p role="alert" className="text-[12.5px] text-red-700">{fileError}</p>}
           <div className="flex items-center justify-between rounded-xl border border-line p-4">
             <div className="flex items-center gap-3"><FileSpreadsheet size={20} className="text-emerald-600" /><div><div className="text-[13.5px] font-medium">No file handy?</div><div className="text-[12.5px] text-mute">Load a sample with deliberate errors to see validation.</div></div></div>
             <Button onClick={() => load('sample-billings.csv', sampleCSV())}>Use sample file</Button>
